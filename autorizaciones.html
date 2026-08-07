@@ -1,0 +1,2870 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Autorizaciones, rebajes y nulas · Dashboard de flota</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%235b6bff'/%3E%3C/svg%3E">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-plugin-datalabels/2.2.0/chartjs-plugin-datalabels.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: #0b0d10;
+    color: #f5f6f7;
+    font-family: 'Inter', -apple-system, sans-serif;
+    padding-bottom: 80px;
+  }
+
+  #loading {
+    position: fixed; inset: 0; background: #0b0d10;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 16px; z-index: 100;
+  }
+  #loading .spinner {
+    width: 32px; height: 32px; border-radius: 50%;
+    border: 3px solid #24272d; border-top-color: #5b6bff;
+    animation: spin 0.7s linear infinite;
+  }
+  #loading p { font-size: 14px; color: #9a9ea5; font-weight: 500; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #app { display: none; }
+  #app.ready { display: block; }
+
+  .topbar {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 18px 32px; border-bottom: 1px solid #1c1f24;
+    position: sticky; top: 0; background: rgba(11,13,16,0.94); z-index: 30;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand-mark {
+    width: 30px; height: 30px; border-radius: 8px; background: #5b6bff;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 800; font-size: 14px; color: #fff;
+  }
+  .brand h1 { font-size: 15px; font-weight: 700; }
+  .topbar-right { display: flex; align-items: center; gap: 18px; }
+  .status { font-size: 12.5px; color: #64686f; }
+  .status-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #2fbf8f; margin-right: 6px; }
+
+  .container { max-width: 1360px; margin: 0 auto; padding: 32px 32px 0; }
+
+  .jump-nav {
+    display: flex; gap: 8px; flex-wrap: wrap;
+    margin-bottom: 40px; padding-bottom: 20px; border-bottom: 1px solid #1c1f24;
+  }
+  .jump-btn {
+    background: #131519; border: 1px solid #24272d; color: #c7cace;
+    font-family: 'Inter', sans-serif; font-size: 12.5px; font-weight: 600;
+    padding: 8px 14px; border-radius: 20px; cursor: pointer; white-space: nowrap;
+  }
+  .jump-btn:hover { border-color: #5b6bff; color: #fff; }
+
+  .select-group { display: flex; align-items: center; gap: 10px; }
+  .select-label { font-size: 12px; color: #9a9ea5; font-weight: 600; white-space: nowrap; }
+  select {
+    background: #1a1d22; color: #f5f6f7; border: 1px solid #24272d;
+    border-radius: 8px; padding: 9px 12px; font-size: 13.5px; font-weight: 500;
+    font-family: 'Inter', sans-serif; cursor: pointer; min-width: 150px;
+  }
+  select:hover { border-color: #3a3e46; }
+
+  .comp-section {
+    margin-bottom: 32px;
+    scroll-margin-top: 80px;
+    background: #101215;
+    border: 1px solid #24272d;
+    border-top: 4px solid var(--comp-color, #5b6bff);
+    border-radius: 18px;
+    padding: 28px 28px 24px;
+  }
+  .comp-head {
+    display: flex; justify-content: space-between; align-items: center;
+    flex-wrap: wrap; gap: 10px; margin-bottom: 20px;
+  }
+  .comp-head-left { display: flex; align-items: center; gap: 14px; }
+  .comp-dot {
+    width: 5px; align-self: stretch; min-height: 40px; border-radius: 4px; flex-shrink: 0;
+    background: var(--comp-color, #5b6bff);
+  }
+  .comp-title { font-size: 23px; font-weight: 800; letter-spacing: -0.01em; color: var(--comp-color, #f5f6f7); }
+  .comp-sub { font-size: 13px; color: #9a9ea5; margin-top: 3px; }
+
+  .comp-title-row{
+    display:flex; align-items:center; gap:12px; flex-wrap:wrap;
+  }
+  .comp-period-inline{
+    display:inline-flex; align-items:center; gap:7px;
+    padding:5px 10px; border-radius:999px;
+    background:color-mix(in srgb, var(--comp-color, #5b6bff) 12%, #181b20);
+    border:1px solid color-mix(in srgb, var(--comp-color, #5b6bff) 48%, #30343b);
+    box-shadow:inset 3px 0 0 var(--comp-color, #5b6bff);
+    white-space:nowrap;
+  }
+  .comp-period-inline .period-mini-label{
+    font-size:9px; color:#8e949d; font-weight:800; letter-spacing:.07em; text-transform:uppercase;
+  }
+  .comp-period-inline .period-mini-value{
+    font-size:12.5px; color:#f5f6f7; font-weight:800;
+  }
+  @media (max-width:620px){
+    .comp-title-row{ align-items:flex-start; }
+    .comp-period-inline{ width:100%; justify-content:center; margin-top:2px; }
+  }
+
+
+  .podium-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+  .podium-hint { grid-column: 1 / -1; font-size: 12px; color: #64686f; margin-bottom: 2px; }
+  .podium-card {
+    background: #131519; border: 1px solid #24272d; border-radius: 14px;
+    padding: 18px 20px; position: relative; cursor: pointer;
+  }
+  .podium-card:hover { border-color: #5b6bff; }
+  .podium-rank {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 22px; height: 22px; border-radius: 50%;
+    font-size: 11px; font-weight: 800; margin-bottom: 10px;
+  }
+  .podium-name { font-size: 16px; font-weight: 700; margin-bottom: 6px; line-height: 1.25; }
+  .podium-value { font-size: 20px; font-weight: 700; }
+
+  .chart-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+  .panel {
+    background: #131519; border: 1px solid #24272d; border-radius: 14px; padding: 18px 20px;
+  }
+  .panel-title { font-size: 13px; font-weight: 600; color: #c7cace; margin-bottom: 12px; }
+  .panel-toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 10px; flex-wrap: wrap; }
+  .evo-mes-filter {
+    background: #1a1d22; color: #c7cace; border: 1px solid #24272d;
+    border-radius: 7px; padding: 5px 8px; font-size: 11.5px; font-weight: 500;
+    font-family: 'Inter', sans-serif; cursor: pointer; min-width: auto;
+  }
+  .evo-mes-filter:hover { border-color: #3a3e46; }
+  .chart-box { position: relative; height: 280px; }
+  .chart-loading {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12.5px; color: #64686f; font-weight: 500;
+    background: #131519; border-radius: 8px;
+    z-index: 5; transition: opacity 0.15s;
+  }
+  .chart-loading.hidden { display: none; }
+
+  .table-panel {
+    background: #131519; border: 1px solid #24272d; border-radius: 14px;
+    padding: 18px 20px; overflow-x: auto;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; min-width: 640px; }
+  thead th {
+    text-align: right; font-weight: 600; color: #64686f; text-transform: uppercase;
+    font-size: 10px; letter-spacing: 0.04em; padding: 0 8px 10px; border-bottom: 1px solid #24272d;
+    white-space: nowrap;
+  }
+  thead th:first-child, thead th:nth-child(2) { text-align: left; }
+  tbody td { padding: 9px 8px; border-bottom: 1px solid #1c1f24; white-space: nowrap; }
+  tbody tr:hover { background: #1a1d22; }
+  tbody td:first-child { font-weight: 600; color: #64686f; width: 24px; }
+  tbody td:nth-child(2) { font-weight: 500; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  td.total-col { font-weight: 700; color: #f5f6f7; }
+  .empty-cell { color: #3a3e46; }
+  .row-inactivo td { color: #64686f; }
+  .row-inactivo td:nth-child(2) { color: #9a9ea5; }
+  .badge-inactivo {
+    display: inline-block; font-size: 9.5px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.04em; color: #f0555a; background: rgba(240,85,90,0.12);
+    padding: 2px 7px; border-radius: 10px; margin-left: 8px; vertical-align: middle;
+  }
+  .inactivos-separator td {
+    font-size: 10.5px; color: #64686f; text-transform: uppercase; letter-spacing: 0.05em;
+    font-weight: 600; padding-top: 16px; padding-bottom: 8px; border-bottom: 1px solid #24272d;
+  }
+
+  .kpi-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 16px; }
+  .kpi-box { background: #131519; border: 1px solid #24272d; border-radius: 14px; padding: 18px 20px; }
+  .kpi-label { font-size: 12px; color: #9a9ea5; font-weight: 500; margin-bottom: 10px; }
+  .kpi-value { font-size: 26px; font-weight: 700; margin-bottom: 10px; }
+  .kpi-foot { font-size: 12px; font-weight: 600; }
+  .kpi-foot-pos { background: #1a1d22; padding: 2px 7px; border-radius: 12px; font-size: 10.5px; margin-left: 4px; }
+  .kpi-extra { font-size: 11px; color: #9a9ea5; margin-top: 8px; padding-top: 8px; border-top: 1px solid #1c1f24; line-height: 1.5; }
+  .kpi-detail-btn {
+    display: block; width: 100%; margin-top: 10px;
+    background: #1a1d22; border: 1px solid #24272d; color: #c7cace;
+    font-family: 'Inter', sans-serif; font-size: 11.5px; font-weight: 600;
+    padding: 8px 10px; border-radius: 7px; cursor: pointer; text-align: center;
+  }
+  .kpi-detail-btn:hover { border-color: #5b6bff; color: #fff; }
+
+  .detalle-summary {
+    display: flex; gap: 24px; flex-wrap: wrap; margin-bottom: 18px;
+    padding: 14px 18px; background: #131519; border: 1px solid #24272d; border-radius: 12px;
+  }
+  .detalle-summary-item{ display: flex; flex-direction: column; gap: 3px; min-width: 112px; }
+  .detalle-summary-item .lbl{ font-size: 11px; color: #9a9ea5; font-weight: 500; }
+  .detalle-summary-item .val{ font-size: 18px; font-weight: 700; }
+  .detalle-summary-item .sub{ font-size: 10.5px; color: #64686f; font-weight: 500; }
+  .row-no-autorizada{ background: rgba(224,45,50,0.38); border-left: 3px solid #e02d32; }
+  tbody tr.row-no-autorizada:hover{ background: rgba(224,45,50,0.5); }
+  .row-no-autorizada td{ color: #ffd9d9; }
+  .row-no-autorizada td:first-child{ color: #ff9a9a; }
+  .row-no-recepcionada:not(.row-no-autorizada){ background: rgba(240,168,64,0.14); border-left: 3px solid #f0a840; }
+  tbody tr.row-no-recepcionada:not(.row-no-autorizada):hover{ background: rgba(240,168,64,0.22); }
+  .recepcion-badge{
+    display:inline-block; padding:3px 8px; border-radius:12px;
+    font-size:10px; font-weight:700; white-space:nowrap;
+  }
+  .recepcion-ok{ color:#2fbf8f; background:rgba(47,191,143,0.12); }
+  .recepcion-no{ color:#f0a840; background:rgba(240,168,64,0.14); }
+  .vuelve-badge{
+    display:inline-flex; align-items:center; justify-content:center; padding:3px 8px; border-radius:12px;
+    font-size:10px; font-weight:800; white-space:nowrap; margin:0 auto;
+  }
+  .vuelve-si{ color:#2fbf8f; background:rgba(47,191,143,0.12); }
+  .vuelve-no{ color:#f0a840; background:rgba(240,168,64,0.14); }
+  .vuelve-sin{ color:#9a9ea5; background:rgba(154,158,165,0.12); }
+
+  /* El modal de detalle aprovecha casi todo el ancho disponible para evitar scroll horizontal. */
+  #modal-detalle-overlay{ padding:12px; }
+  #modal-detalle-overlay .modal-panel{
+    max-width:1800px;
+    width:calc(100vw - 24px);
+    padding:28px 30px;
+  }
+  #modal-detalle-overlay .table-panel{ overflow-x:visible; }
+  .detalle-table{
+    min-width:0;
+    width:100%;
+    table-layout:fixed;
+    font-size:11px;
+  }
+  .detalle-table thead th,
+  .detalle-table tbody td{
+    padding:8px 5px;
+    white-space:normal;
+    overflow-wrap:anywhere;
+    line-height:1.3;
+  }
+  .detalle-table thead th{ text-align:center; }
+  .detalle-table tbody td{ text-align:center; }
+  .detalle-table tbody td:nth-child(4),
+  .detalle-table tbody td:nth-child(6),
+  .detalle-table tbody td:nth-child(7),
+  .detalle-table tbody td:nth-child(9){ text-align:left; }
+  .detalle-table tbody td.total-col{ text-align:right; }
+  .detalle-table thead th.num{ text-align:right; }
+  .detalle-table th:nth-child(1){ width:4%; }
+  .detalle-table th:nth-child(2){ width:5%; }
+  .detalle-table th:nth-child(3){ width:5%; }
+  .detalle-table th:nth-child(4){ width:10%; }
+  .detalle-table th:nth-child(5){ width:5.5%; }
+  .detalle-table th:nth-child(6){ width:8%; }
+  .detalle-table th:nth-child(7){ width:10%; }
+  .detalle-table th:nth-child(8){ width:6.5%; }
+  .detalle-table th:nth-child(9){ width:10%; }
+  .detalle-table th:nth-child(10){ width:6.5%; }
+  .detalle-table th:nth-child(11){ width:8%; }
+  .detalle-table th:nth-child(12){ width:9%; }
+  .detalle-table th:nth-child(13){ width:7.5%; }
+  .detalle-table td.observacion-cell{ font-size:10.5px; line-height:1.35; }
+  .detalle-table .recepcion-badge{ white-space:normal; line-height:1.25; }
+  .tipo-badge{
+    display:inline-block; padding:3px 7px; border-radius:10px;
+    font-size:9.5px; font-weight:800; white-space:nowrap;
+  }
+  .tipo-nula{ color:#2fbf8f; background:rgba(47,191,143,0.12); }
+  .tipo-rebajo{ color:#5b6bff; background:rgba(91,107,255,0.14); }
+
+  .chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
+
+  .premios-grid { display: flex; flex-direction: column; gap: 14px; min-height: 280px; justify-content: center; }
+  .premios-grid-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .premios-grid-name {
+    font-size: 12.5px; font-weight: 600; color: #c7cace;
+    min-width: 130px; flex-shrink: 0;
+  }
+  .premios-grid-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .premios-grid .chip { padding: 8px 11px; min-width: 62px; }
+  .premios-grid .chip-mes { font-size: 9px; }
+  .premios-grid .chip-val { font-size: 11.5px; }
+  .premios-grid-empty { font-size: 12.5px; color: #64686f; text-align: center; padding: 20px 0; }
+  .chip {
+    display: flex; flex-direction: column; align-items: center; gap: 5px;
+    padding: 12px 15px; border-radius: 10px; border: 1px solid #24272d;
+    background: #1a1d22; min-width: 84px;
+  }
+  .chip-mes { font-size: 10px; color: #64686f; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; }
+  .chip-val { font-size: 13px; font-weight: 600; color: #64686f; }
+  .chip.won { border-color: #5b6bff; background: rgba(91,107,255,0.12); }
+  .chip.won .chip-val { color: #5b6bff; }
+  .chip.super { border-color: #2fbf8f; background: rgba(47,191,143,0.1); }
+  .chip.super .chip-val { color: #2fbf8f; }
+
+  .no-auth-panel { margin-bottom: 16px; }
+  .no-auth-table { min-width: 360px; }
+  .no-auth-table thead th { text-align: right; }
+  .no-auth-table thead th:first-child { text-align: left; }
+  .no-auth-table tbody td { text-align: right; }
+  .no-auth-table tbody td:first-child { text-align: left; font-weight: 600; color: #c7cace; }
+  .no-auth-table .no-auth-total { color: #f0555a; font-weight: 700; }
+  .no-auth-table .no-reception-total { color: #f0a840; font-weight: 700; }
+  .no-auth-table tbody tr{ transition:background 0.15s ease; }
+  .no-auth-table tbody tr:hover{ background:#1a1d22; }
+  .metric-detail-btn{
+    display:inline-flex; align-items:center; justify-content:center; gap:5px;
+    min-width:42px; padding:5px 9px; border-radius:7px;
+    border:1px solid transparent; background:transparent;
+    font:inherit; font-weight:800; cursor:pointer;
+    transition:background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+  }
+  .metric-detail-btn::after{ content:"↗"; font-size:9px; opacity:0; transform:translate(-2px,2px); transition:all 0.15s ease; }
+  .metric-detail-btn:hover::after,
+  .metric-detail-btn:focus-visible::after{ opacity:0.9; transform:translate(0,0); }
+  .metric-detail-btn:hover{ transform:translateY(-1px); }
+  .metric-detail-btn:focus-visible{ outline:2px solid #5b6bff; outline-offset:2px; }
+  .metric-detail-btn.no-auth-link{ color:#f0555a; }
+  .metric-detail-btn.no-auth-link:hover{ background:rgba(240,85,90,0.12); border-color:rgba(240,85,90,0.35); }
+  .metric-detail-btn.no-reception-link{ color:#f0a840; }
+  .metric-detail-btn.no-reception-link:hover{ background:rgba(240,168,64,0.12); border-color:rgba(240,168,64,0.35); }
+  .metric-detail-btn.total-link{ padding:4px 8px; }
+  .no-auth-click-hint{ font-size:10.5px; color:#64686f; margin-top:5px; }
+  .no-auth-table tfoot td {
+    padding: 11px 8px 2px; border-top: 1px solid #3a3e46;
+    text-align: right; font-weight: 700; color: #f5f6f7;
+  }
+  .no-auth-table tfoot td:first-child { text-align: left; }
+  .no-auth-empty { text-align:center !important; color:#64686f !important; padding:22px 8px !important; font-weight:500 !important; }
+
+  .ficha-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .tag { font-size: 10.5px; font-weight: 600; padding: 3px 9px; border-radius: 20px; white-space: nowrap; }
+
+  /* ---------- modal ---------- */
+  .modal-overlay {
+    display: none;
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.65);
+    z-index: 200;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 30px 20px;
+    overflow-y: auto;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal-panel {
+    background: #0b0d10;
+    border: 1px solid #24272d;
+    border-radius: 18px;
+    padding: 36px 40px;
+    max-width: 1320px;
+    width: 100%;
+    position: relative;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.5);
+  }
+  .modal-close {
+    position: absolute; top: 24px; right: 24px;
+    width: 36px; height: 36px; border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    background: #1a1d22; border: 1px solid #24272d; color: #9a9ea5;
+    cursor: pointer; font-size: 15px;
+  }
+  .modal-close:hover { color: #f5f6f7; border-color: #3a3e46; }
+
+
+  /* ---------- tablas refinadas ---------- */
+  .no-auth-panel{
+    border-color:#30343b;
+    box-shadow:0 10px 26px rgba(0,0,0,0.16);
+  }
+  .no-auth-panel .table-panel{
+    border:1px solid #30343b !important;
+    border-radius:12px;
+    overflow:hidden;
+  }
+  .no-auth-table{
+    min-width:0;
+    width:100%;
+    table-layout:fixed;
+    border-collapse:separate;
+    border-spacing:0;
+    font-size:12.5px;
+  }
+  .no-auth-table thead th,
+  .no-auth-table tbody td,
+  .no-auth-table tfoot td{
+    text-align:center !important;
+    vertical-align:middle;
+    padding:13px 16px;
+    border-right:1px solid #2b2f36;
+    border-bottom:1px solid #2b2f36;
+  }
+  .no-auth-table tr > *:last-child{ border-right:0; }
+  .no-auth-table thead th{
+    background:#1a1d22;
+    color:#aeb2b8;
+    font-size:10.5px;
+    font-weight:800;
+    letter-spacing:.055em;
+    text-transform:uppercase;
+  }
+  .no-auth-table tbody td:first-child{
+    text-align:center !important;
+    color:#eef0f2;
+    font-weight:700;
+  }
+  .no-auth-table tbody tr:nth-child(even){ background:rgba(255,255,255,.018); }
+  .no-auth-table tbody tr:hover{ background:#1c2026; }
+  .no-auth-table tbody tr:last-child td{ border-bottom:0; }
+  .no-auth-table tfoot td{
+    background:#181b20;
+    border-top:2px solid #3b4049;
+    border-bottom:0;
+    color:#f5f6f7;
+    font-weight:800;
+  }
+  .no-auth-table tfoot td:first-child{ text-align:center !important; }
+  .no-auth-table .metric-detail-btn{
+    min-width:54px;
+    padding:7px 12px;
+    border-color:#343840;
+    background:#15181d;
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.015);
+  }
+  .no-auth-table .metric-detail-btn.no-auth-link{
+    background:rgba(240,85,90,.08);
+    border-color:rgba(240,85,90,.26);
+  }
+  .no-auth-table .metric-detail-btn.no-reception-link{
+    background:rgba(240,168,64,.08);
+    border-color:rgba(240,168,64,.26);
+  }
+  .no-auth-table .metric-detail-btn.vuelve-si-link{
+    color:#2fbf8f;
+    background:rgba(47,191,143,.10);
+    border-color:rgba(47,191,143,.34);
+  }
+  .no-auth-table .metric-detail-btn.vuelve-si-link:hover{
+    background:rgba(47,191,143,.18);
+    border-color:rgba(47,191,143,.52);
+  }
+  .no-auth-table .metric-detail-btn.vuelve-no-link{
+    color:#f0555a;
+    background:rgba(240,85,90,.10);
+    border-color:rgba(240,85,90,.34);
+  }
+  .no-auth-table .metric-detail-btn.vuelve-no-link:hover{
+    background:rgba(240,85,90,.18);
+    border-color:rgba(240,85,90,.52);
+  }
+  .no-auth-table td.vuelve-si-cell{ color:#2fbf8f; font-weight:800; }
+  .no-auth-table td.vuelve-no-cell{ color:#f0555a; font-weight:800; }
+  .no-auth-table tfoot td.vuelve-si-total{ color:#2fbf8f; font-weight:900; }
+  .no-auth-table tfoot td.vuelve-no-total{ color:#f0555a; font-weight:900; }
+  .no-auth-table tfoot .metric-detail-btn.vuelve-si-link{ color:#2fbf8f; }
+  .no-auth-table tfoot .metric-detail-btn.vuelve-no-link{ color:#f0555a; }
+
+  #detalle-resultados{
+    padding:0;
+    border:1px solid #343840;
+    border-radius:12px;
+    background:#101215;
+    box-shadow:0 10px 28px rgba(0,0,0,.18);
+    overflow:hidden;
+  }
+  .detalle-table{
+    border-collapse:separate;
+    border-spacing:0;
+  }
+  .detalle-table thead th,
+  .detalle-table tbody td{
+    text-align:center !important;
+    vertical-align:middle;
+    border-right:1px solid #2b2f36;
+    border-bottom:1px solid #2b2f36;
+  }
+  .detalle-table tr > *:last-child{ border-right:0; }
+  .detalle-table thead th{
+    background:#1a1d22;
+    color:#aeb2b8;
+    font-size:10px;
+    font-weight:800;
+    letter-spacing:.05em;
+    text-transform:uppercase;
+    padding:11px 6px;
+  }
+  .detalle-table tbody td{
+    padding:10px 6px;
+    color:#d9dce0;
+  }
+  .detalle-table tbody tr:nth-child(even):not(.row-no-autorizada):not(.row-no-recepcionada){
+    background:rgba(255,255,255,.018);
+  }
+  .detalle-table tbody tr:hover{
+    box-shadow:inset 0 0 0 9999px rgba(255,255,255,.035);
+  }
+  .detalle-table tbody tr:last-child td{ border-bottom:0; }
+  .detalle-table tbody td.total-col,
+  .detalle-table thead th.num{
+    text-align:center !important;
+  }
+  .detalle-table .tipo-badge,
+  .detalle-table .recepcion-badge{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    margin:0 auto;
+    max-width:100%;
+  }
+
+  @media (max-width: 1100px) {
+    .chart-row { grid-template-columns: 1fr; }
+    .podium-row { grid-template-columns: 1fr; }
+    .kpi-row { grid-template-columns: 1fr 1fr 1fr; }
+  }
+  @media (max-width: 900px) {
+    #modal-detalle-overlay{ padding:8px; }
+    #modal-detalle-overlay .modal-panel{ width:calc(100vw - 16px); padding:24px 18px; }
+    #modal-detalle-overlay .table-panel{ overflow-x:auto; }
+    .detalle-table{ min-width:1060px; table-layout:auto; }
+    .detalle-table thead th,
+    .detalle-table tbody td{ white-space:nowrap; }
+  }
+  @media (max-width: 720px) {
+    .comp-period { width: 100%; align-items: flex-start; margin-left: 0; }
+    .kpi-row { grid-template-columns: 1fr 1fr; }
+    .ficha-grid { grid-template-columns: 1fr; }
+    .container { padding: 20px 16px 0; }
+    .topbar { padding: 14px 16px; }
+  }
+
+
+  /* ---------- filtros y métricas por motivo/cadena ---------- */
+  .analysis-panel{
+    margin-bottom:28px; padding:20px; border:1px solid #30343b;
+    border-radius:16px; background:#101215; box-shadow:0 12px 30px rgba(0,0,0,.16);
+  }
+  .analysis-head{
+    display:flex; align-items:flex-start; justify-content:space-between; gap:16px;
+    margin-bottom:16px; flex-wrap:wrap;
+  }
+  .analysis-title{ font-size:15px; font-weight:800; color:#f5f6f7; }
+  .analysis-sub{ margin-top:4px; color:#8d9299; font-size:12px; line-height:1.5; }
+  .analysis-filter-grid{
+    display:grid; grid-template-columns:minmax(220px,1fr) minmax(220px,1fr) auto;
+    gap:12px; align-items:end; margin-bottom:18px;
+  }
+  .filter-field{ display:flex; flex-direction:column; gap:7px; }
+  .filter-field label{ font-size:10.5px; color:#8d9299; font-weight:800; letter-spacing:.05em; text-transform:uppercase; }
+  .filter-field select{ width:100%; min-width:0; }
+  .clear-filter-btn{
+    height:39px; padding:0 16px; border-radius:9px; border:1px solid #343840;
+    background:#171a1f; color:#c7cace; font:600 12px 'Inter',sans-serif; cursor:pointer;
+  }
+  .clear-filter-btn:hover{ color:#fff; border-color:#f0555a; }
+  .active-filter-note{
+    display:inline-flex; align-items:center; min-height:30px; padding:6px 10px;
+    border-radius:999px; border:1px solid #343840; color:#aeb2b8; background:#171a1f;
+    font-size:11px; font-weight:600;
+  }
+  .analysis-kpis{
+    display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin-bottom:16px;
+  }
+  .analysis-kpi{
+    min-width:0; padding:14px 15px; border-radius:12px; border:1px solid #2c3037;
+    background:#15181d;
+  }
+  .analysis-kpi .lbl{ color:#8d9299; font-size:10.5px; font-weight:700; margin-bottom:7px; }
+  .analysis-kpi .val{ color:#f5f6f7; font-size:20px; line-height:1.15; font-weight:800; overflow-wrap:anywhere; }
+  .analysis-kpi .sub{ color:#71767e; font-size:10.5px; line-height:1.4; margin-top:6px; }
+  .dimension-grid{ display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .dimension-panel{ min-width:0; border:1px solid #2c3037; border-radius:12px; overflow:hidden; background:#131519; }
+  .dimension-panel-head{ padding:13px 15px; border-bottom:1px solid #2c3037; background:#171a1f; }
+  .dimension-panel-head h3{ font-size:12.5px; color:#eef0f2; margin-bottom:3px; }
+  .dimension-panel-head p{ font-size:10.5px; color:#71767e; }
+  .dimension-table-wrap{ max-height:310px; overflow:auto; }
+  .dimension-table{ min-width:570px; width:100%; border-collapse:separate; border-spacing:0; font-size:11px; }
+  .dimension-table th,.dimension-table td{ padding:10px 9px; text-align:center; border-right:1px solid #272b31; border-bottom:1px solid #272b31; }
+  .dimension-table tr>*:last-child{ border-right:0; }
+  .dimension-table th{ position:sticky; top:0; z-index:1; color:#8d9299; background:#171a1f; font-size:9.5px; text-transform:uppercase; letter-spacing:.04em; }
+  .dimension-table td:first-child,.dimension-table th:first-child{ text-align:left; }
+  .dimension-table tbody tr:hover{ background:#1a1d22; }
+  .dimension-table tbody tr:last-child td{ border-bottom:0; }
+  .dimension-name-btn{
+    display:inline; padding:0; border:0; background:none; color:#e7e9ec; font:700 11px 'Inter',sans-serif;
+    text-align:left; cursor:pointer;
+  }
+  .dimension-name-btn:hover{ color:#f0555a; text-decoration:underline; text-underline-offset:3px; }
+  .dimension-empty{ padding:20px!important; color:#64686f; text-align:center!important; }
+  .detail-breakdown-grid{ display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:0 0 18px; }
+  .detail-breakdown-grid .dimension-table-wrap{ max-height:245px; }
+  .detail-filter-value{ color:#f5f6f7; font-size:13px!important; }
+
+  /* ---------- ficha chofer: desglose por motivo ---------- */
+  .driver-reasons-panel{ margin-top:16px; }
+  .driver-reasons-head{
+    display:flex; align-items:flex-start; justify-content:space-between; gap:14px;
+    margin-bottom:14px; flex-wrap:wrap;
+  }
+  .driver-reasons-period{
+    display:inline-flex; align-items:center; gap:7px; padding:7px 10px; border-radius:9px;
+    border:1px solid #30343b; background:#171a1f; color:#c7cace; font-size:11px; font-weight:700;
+  }
+  .driver-reasons-table-wrap{ overflow-x:auto; border:1px solid #2c3037; border-radius:12px; }
+  .driver-reasons-table{ width:100%; min-width:700px; border-collapse:separate; border-spacing:0; font-size:12px; }
+  .driver-reasons-table th, .driver-reasons-table td{
+    padding:12px 14px; text-align:center; border-right:1px solid #272b31; border-bottom:1px solid #272b31;
+  }
+  .driver-reasons-table tr > *:last-child{ border-right:0; }
+  .driver-reasons-table thead th{
+    background:#171a1f; color:#8d9299; font-size:10px; text-transform:uppercase; letter-spacing:.045em; font-weight:800;
+  }
+  .driver-reasons-table th:first-child, .driver-reasons-table td:first-child,
+  #modal-motivos-panel .driver-reasons-table th:nth-child(2),
+  #modal-motivos-panel .driver-reasons-table td:nth-child(2){ text-align:left; }
+  .driver-reasons-table tbody tr:nth-child(even){ background:#15181d; }
+  .driver-reasons-table tbody tr:hover{ background:#1b1e23; }
+  .driver-reasons-table tfoot td{
+    background:#1a1d22; color:#f5f6f7; font-weight:800; border-bottom:0;
+  }
+  .driver-reasons-table .reason-name{ color:#e7e9ec; font-weight:700; }
+  .reason-observation-list{ display:flex; flex-wrap:wrap; gap:5px; align-items:center; }
+  .reason-observation-chip{
+    display:inline-flex; align-items:center; gap:6px; max-width:100%; padding:4px 8px;
+    border:1px solid #30343b; border-radius:999px; background:#1a1d22; color:#c7cace;
+    font-size:10.5px; font-weight:700; line-height:1.25; white-space:normal;
+  }
+  .reason-observation-chip .obs-count{
+    display:inline-flex; align-items:center; justify-content:center; min-width:20px; height:20px;
+    padding:0 6px; border-radius:999px; background:rgba(91,107,255,.14); color:#9ba5ff;
+    font-size:9.5px; font-weight:800; flex-shrink:0;
+  }
+  .driver-reasons-table .reason-count{ color:#f0555a; font-weight:800; }
+  .driver-reasons-table .reason-money{ color:#2fbf8f; font-weight:800; }
+  .driver-observations-panel{ margin-top:16px; }
+  .observation-name{ color:#d9dce0; font-weight:700; line-height:1.4; }
+  .driver-reasons-empty{ padding:24px!important; color:#64686f!important; text-align:center!important; }
+
+  @media (max-width:1050px){
+    .analysis-kpis{ grid-template-columns:1fr 1fr; }
+    .dimension-grid,.detail-breakdown-grid{ grid-template-columns:1fr; }
+  }
+  @media (max-width:720px){
+    .analysis-filter-grid{ grid-template-columns:1fr; }
+    .analysis-kpis{ grid-template-columns:1fr; }
+  }
+
+  /* ---------- filtros globales en barra superior ---------- */
+  .topbar-right{ flex-wrap:wrap; row-gap:10px; }
+  .topbar-filter{ gap:7px; }
+  .topbar-filter select{ min-width:165px; max-width:220px; }
+  .topbar-clear-btn{ height:39px; align-self:center; padding:0 14px; white-space:nowrap; }
+  @media (max-width:1250px){
+    .topbar{ align-items:flex-start; }
+    .topbar-right{ justify-content:flex-end; }
+    .status{ width:100%; text-align:right; }
+  }
+  @media (max-width:760px){
+    .topbar-filter{ width:100%; justify-content:space-between; }
+    .topbar-filter select{ flex:1; max-width:none; min-width:0; }
+    .topbar-clear-btn{ width:100%; }
+    .status{ text-align:left; }
+  }
+
+  /* ---------- navegación modular ---------- */
+  .brand-link{
+    display:flex; align-items:center; gap:10px; color:inherit; text-decoration:none;
+  }
+  .home-btn{
+    display:inline-flex; align-items:center; gap:7px;
+    background:#131519; border:1px solid #2b2f36; color:#c7cace;
+    font-family:'Inter',sans-serif; font-size:12.5px; font-weight:700;
+    padding:9px 13px; border-radius:9px; text-decoration:none; white-space:nowrap;
+  }
+  .home-btn:hover{ color:#fff; border-color:var(--module-color,#5b6bff); background:#181b20; }
+  .module-intro{
+    margin-bottom:24px; padding:18px 20px; border:1px solid #24272d;
+    border-left:4px solid var(--module-color,#5b6bff); border-radius:12px; background:#101215;
+  }
+  .module-intro h2{ font-size:18px; margin-bottom:5px; color:var(--module-color,#f5f6f7); }
+  .module-intro p{ font-size:13px; color:#9a9ea5; line-height:1.55; }
+
+  body.module-checklist #modal-premios-panel,
+  body.module-checklist #modal-no-auth-panel,
+  body.module-checklist #modal-chart-autorizacion,
+  body.module-checklist #modal-chart-nulas,
+  body.module-checklist #modal-chart-rebajes{ display:none; }
+
+  body.module-premios #modal-no-auth-panel,
+  body.module-premios .ficha-grid{ display:none; }
+
+  body.module-autorizaciones #modal-premios-panel,
+  body.module-autorizaciones #modal-chart-checklist{ display:none; }
+
+  body.module-checklist .kpi-row,
+  body.module-premios .kpi-row{ grid-template-columns:minmax(260px,420px); }
+  body.module-autorizaciones .kpi-row{ grid-template-columns:repeat(4,minmax(0,1fr)); }
+
+  @media (max-width:900px){
+    .topbar{ align-items:flex-start; gap:12px; }
+    .topbar-right{ flex-wrap:wrap; justify-content:flex-end; }
+    body.module-autorizaciones .kpi-row{ grid-template-columns:1fr 1fr; }
+  }
+  @media (max-width:620px){
+    .topbar{ flex-direction:column; }
+    .topbar-right{ width:100%; justify-content:space-between; }
+    body.module-autorizaciones .kpi-row{ grid-template-columns:1fr; }
+  }
+
+
+
+  /* ---------- selector múltiple con casillas ---------- */
+  .multi-select{ position:relative; min-width:180px; }
+  .multi-select-toggle{
+    width:100%; min-height:39px; display:flex; align-items:center; justify-content:space-between; gap:10px;
+    padding:9px 11px; border-radius:8px; border:1px solid #24272d; background:#1a1d22;
+    color:#f5f6f7; font:600 12.5px 'Inter',sans-serif; cursor:pointer; text-align:left;
+  }
+  .multi-select-toggle:hover,.multi-select.open .multi-select-toggle{ border-color:#4a4f58; }
+  .multi-select-label{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .multi-select-chevron{ color:#8d9299; font-size:11px; transition:transform .16s ease; }
+  .multi-select.open .multi-select-chevron{ transform:rotate(180deg); }
+  .multi-select-menu{
+    display:none; position:absolute; z-index:500; top:calc(100% + 7px); right:0; width:max(100%,280px);
+    max-width:360px; border:1px solid #343840; border-radius:11px; background:#14171b;
+    box-shadow:0 18px 45px rgba(0,0,0,.48); overflow:hidden;
+  }
+  .multi-select.open .multi-select-menu{ display:block; }
+  .multi-select-actions{ display:flex; gap:7px; padding:9px; border-bottom:1px solid #292d33; background:#171a1f; }
+  .multi-select-action{
+    flex:1; border:1px solid #343840; border-radius:7px; padding:6px 8px; background:#1d2025;
+    color:#b9bdc3; font:700 10.5px 'Inter',sans-serif; cursor:pointer;
+  }
+  .multi-select-action:hover{ color:#fff; border-color:#f0555a; }
+  .multi-select-options{ max-height:280px; overflow:auto; padding:7px; }
+  .multi-select-option{
+    display:flex; align-items:flex-start; gap:9px; padding:8px 9px; border-radius:7px;
+    color:#d9dce0; font-size:11.5px; line-height:1.35; cursor:pointer;
+  }
+  .multi-select-option:hover{ background:#202329; }
+  .multi-select-option input{ width:15px; height:15px; margin-top:1px; accent-color:#f0555a; flex:0 0 auto; }
+  .multi-select-empty{ padding:18px 12px; color:#72777f; font-size:11.5px; text-align:center; }
+  .topbar-filter .multi-select{ min-width:175px; max-width:245px; }
+  #modal-detalle-overlay .multi-select{ min-width:180px; max-width:250px; }
+  #observacion-global{ min-width:205px; max-width:280px; }
+  #vuelve-global{ min-width:175px; max-width:230px; }
+  #observacion-global .multi-select-menu,
+  #detalle-observacion-filter .multi-select-menu{ width:max(100%,330px); max-width:440px; }
+  #modal-detalle-overlay .multi-select-menu{ left:0; right:auto; }
+  @media (max-width:760px){
+    .topbar-filter .multi-select{ flex:1; min-width:0; max-width:none; }
+    .multi-select-menu{ left:0; right:auto; width:min(360px,calc(100vw - 32px)); }
+  }
+
+
+  .cuadratura-detail-table th, .cuadratura-detail-table td{ text-align:center !important; }
+  .cuadra-si{ color:#2fbf8f; font-weight:800; }
+  .cuadra-no{ color:#f0555a; font-weight:800; }
+  .cuadra-monto-neg{ color:#f0555a !important; font-weight:800; }
+  .cuadra-monto-pos{ color:#2fbf8f !important; font-weight:800; }
+</style>
+</head>
+<body class="module-autorizaciones" style="--module-color:#f0555a;">
+
+<div id="loading">
+  <div class="spinner"></div>
+  <p>Obteniendo datos, un momento por favor...</p>
+</div>
+
+<div id="app">
+
+  <div class="topbar">
+    <a class="brand-link" href="index.html" aria-label="Volver al menú principal">
+      <div class="brand-mark" style="background:#f0555a;">F</div>
+      <h1>Autorizaciones, rebajes y nulas</h1>
+    </a>
+    <div class="topbar-right">
+      <a class="home-btn" href="index.html">← Menú principal</a>
+      <div class="select-group topbar-filter">
+        <span class="select-label">PERÍODO</span>
+        <select id="mes-global"><option value="ALL">Todos los meses</option></select>
+      </div>
+      <div class="select-group topbar-filter">
+        <span class="select-label">TIPO</span>
+        <div class="multi-select" id="tipo-global" data-placeholder="Ambos tipos" title="Ambos tipos están aplicados; desmarca para excluir">
+          <button type="button" class="multi-select-toggle" aria-expanded="false">
+            <span class="multi-select-label">Ambos tipos</span><span class="multi-select-chevron">▼</span>
+          </button>
+          <div class="multi-select-menu">
+            <div class="multi-select-actions"><button type="button" class="multi-select-action" data-action="all">Seleccionar ambos</button><button type="button" class="multi-select-action" data-action="clear">Quitar ambos</button></div>
+            <div class="multi-select-options"></div>
+          </div>
+        </div>
+      </div>
+      <div class="select-group topbar-filter">
+        <span class="select-label">MOTIVO</span>
+        <div class="multi-select" id="motivo-global" data-placeholder="Todos los motivos" title="Todos están aplicados; desmarca para excluir">
+          <button type="button" class="multi-select-toggle" aria-expanded="false">
+            <span class="multi-select-label">Todos los motivos</span><span class="multi-select-chevron">▼</span>
+          </button>
+          <div class="multi-select-menu">
+            <div class="multi-select-actions"><button type="button" class="multi-select-action" data-action="all">Seleccionar todos</button><button type="button" class="multi-select-action" data-action="clear">Quitar todos</button></div>
+            <div class="multi-select-options"></div>
+          </div>
+        </div>
+      </div>
+      <div class="select-group topbar-filter">
+        <span class="select-label">OBSERVACIÓN</span>
+        <div class="multi-select" id="observacion-global" data-placeholder="Todas las observaciones" title="Todas están aplicadas; desmarca para excluir">
+          <button type="button" class="multi-select-toggle" aria-expanded="false">
+            <span class="multi-select-label">Todas las observaciones</span><span class="multi-select-chevron">▼</span>
+          </button>
+          <div class="multi-select-menu">
+            <div class="multi-select-actions"><button type="button" class="multi-select-action" data-action="all">Seleccionar todas</button><button type="button" class="multi-select-action" data-action="clear">Quitar todas</button></div>
+            <div class="multi-select-options"></div>
+          </div>
+        </div>
+      </div>
+      <div class="select-group topbar-filter">
+        <span class="select-label">VUELVE MERCADERÍA</span>
+        <div class="multi-select" id="vuelve-global" data-placeholder="Todos" title="Todos están aplicados; desmarca para excluir">
+          <button type="button" class="multi-select-toggle" aria-expanded="false">
+            <span class="multi-select-label">Todos</span><span class="multi-select-chevron">▼</span>
+          </button>
+          <div class="multi-select-menu">
+            <div class="multi-select-actions"><button type="button" class="multi-select-action" data-action="all">Seleccionar todos</button><button type="button" class="multi-select-action" data-action="clear">Quitar todos</button></div>
+            <div class="multi-select-options"></div>
+          </div>
+        </div>
+      </div>
+      <div class="select-group topbar-filter">
+        <span class="select-label">CADENA</span>
+        <div class="multi-select" id="cadena-global" data-placeholder="Todas las cadenas" title="Todas están aplicadas; desmarca para excluir">
+          <button type="button" class="multi-select-toggle" aria-expanded="false">
+            <span class="multi-select-label">Todas las cadenas</span><span class="multi-select-chevron">▼</span>
+          </button>
+          <div class="multi-select-menu">
+            <div class="multi-select-actions"><button type="button" class="multi-select-action" data-action="all">Seleccionar todas</button><button type="button" class="multi-select-action" data-action="clear">Quitar todas</button></div>
+            <div class="multi-select-options"></div>
+          </div>
+        </div>
+      </div>
+      <button type="button" class="clear-filter-btn topbar-clear-btn" id="clear-dimension-filters">Limpiar</button>
+      <div class="status" id="status"><span class="status-dot"></span>Cargando…</div>
+    </div>
+  </div>
+
+  <div class="container">
+
+    <section class="module-intro">
+      <h2>Autorizaciones, rebajes y nulas</h2>
+      <p>Revisión de casos sin autorización, rebajes, facturas nulas, recepción y cuadraturas de cierre.</p>
+    </section>
+
+    <div class="jump-nav" id="jump-nav"></div>
+
+    <div id="componentes-container"></div>
+
+  </div>
+
+  <!-- MODAL: ficha por chofer -->
+  <div class="modal-overlay" id="modal-overlay">
+    <div class="modal-panel">
+      <div class="modal-close" id="modal-close">✕</div>
+
+      <div class="comp-head">
+        <div>
+          <div class="comp-title" id="modal-nombre">—</div>
+          <div class="comp-sub">Detalle de autorizaciones, rebajes, nulas, recepción y cuadratura</div>
+        </div>
+      </div>
+
+      <div class="kpi-row" id="kpi-row"></div>
+
+      <div class="panel" id="modal-premios-panel" style="margin-bottom:16px;">
+        <div class="panel-title" style="margin-bottom:3px;">Historial de premios por mes</div>
+        <div class="comp-sub" style="margin-bottom:16px;">Puesto en Cobertura (1°–5°) o premio Supermercado</div>
+        <div class="chip-row" id="premios-row"></div>
+      </div>
+
+      <div class="panel no-auth-panel" id="modal-no-auth-panel">
+        <div class="comp-head" style="margin-bottom:14px;">
+          <div>
+            <div class="panel-title" style="margin-bottom:2px;">Resumen mensual de incidencias y cuadratura</div>
+            <div class="comp-sub">Casos sin autorización, recepción, devolución de mercadería y estado/monto de cuadratura por mes</div>
+            <div class="no-auth-click-hint">Haz clic en una cantidad para abrir el detalle filtrado de ese mes.</div>
+          </div>
+          <span class="tag" style="color:#f0555a;background:rgba(240,85,90,0.14);">Detalle mensual</span>
+        </div>
+        <div class="table-panel" style="padding:0; border:0; background:transparent;">
+          <table class="no-auth-table">
+            <thead>
+              <tr><th>Mes</th><th>No autorizadas</th><th>No recepcionadas</th><th>¿Vuelve mercadería? Sí</th><th>¿Vuelve mercadería? No</th><th>Cuadratura</th><th>Monto cuadratura</th></tr>
+            </thead>
+            <tbody id="no-auth-tbody"></tbody>
+            <tfoot id="no-auth-tfoot"></tfoot>
+          </table>
+        </div>
+      </div>
+
+      <div class="ficha-grid">
+        <div class="panel" id="modal-chart-checklist">
+          <div class="comp-head" style="margin-bottom:14px;">
+            <div><div class="panel-title" style="margin-bottom:2px;">Checklist no enviado</div><div class="comp-sub">Número de veces por mes</div></div>
+            <span class="tag" style="color:#f0a840;background:rgba(240,168,64,0.14);">Operativo</span>
+          </div>
+          <div class="chart-box" style="height:270px;"><div class="chart-loading" id="loading-checklist">Obteniendo datos…</div><canvas id="chart-checklist"></canvas></div>
+        </div>
+        <div class="panel" id="modal-chart-autorizacion">
+          <div class="comp-head" style="margin-bottom:14px;">
+            <div><div class="panel-title" style="margin-bottom:2px;">Autorización no solicitada</div><div class="comp-sub">Rebajes parciales y facturas nulas</div></div>
+            <span class="tag" style="color:#f0555a;background:rgba(240,85,90,0.14);">Operativo</span>
+          </div>
+          <div class="chart-box" style="height:270px;"><div class="chart-loading" id="loading-autorizacion">Obteniendo datos…</div><canvas id="chart-autorizacion"></canvas></div>
+        </div>
+        <div class="panel" id="modal-chart-nulas">
+          <div class="comp-head" style="margin-bottom:14px;">
+            <div><div class="panel-title" style="margin-bottom:2px;">$ nulas no autorizadas</div><div class="comp-sub">Monto acumulado en pesos</div></div>
+            <span class="tag" style="color:#2fbf8f;background:rgba(47,191,143,0.14);">Monto</span>
+          </div>
+          <div class="chart-box" style="height:270px;"><div class="chart-loading" id="loading-nulas">Obteniendo datos…</div><canvas id="chart-nulas"></canvas></div>
+        </div>
+        <div class="panel" id="modal-chart-rebajes">
+          <div class="comp-head" style="margin-bottom:14px;">
+            <div><div class="panel-title" style="margin-bottom:2px;">$ rebajes no autorizados</div><div class="comp-sub">Monto acumulado en pesos</div></div>
+            <span class="tag" style="color:#5b6bff;background:rgba(91,107,255,0.14);">Monto</span>
+          </div>
+          <div class="chart-box" style="height:270px;"><div class="chart-loading" id="loading-rebajes">Obteniendo datos…</div><canvas id="chart-rebajes"></canvas></div>
+        </div>
+        <div class="panel" id="modal-chart-cuadratura" style="grid-column:1 / -1;">
+          <div class="comp-head" style="margin-bottom:14px;">
+            <div><div class="panel-title" style="margin-bottom:2px;">$ monto cuadratura cierre</div><div class="comp-sub">Diferencia mensual del cierre de cuadratura</div></div>
+            <span class="tag" style="color:#c98fe0;background:rgba(201,143,224,0.14);">Monto</span>
+          </div>
+          <div class="chart-box" style="height:270px;"><div class="chart-loading" id="loading-cuadratura">Obteniendo datos…</div><canvas id="chart-cuadratura"></canvas></div>
+        </div>
+      </div>
+
+      <div class="panel driver-reasons-panel" id="modal-motivos-panel">
+        <div class="driver-reasons-head">
+          <div>
+            <div class="panel-title" style="margin-bottom:3px;">Motivos de casos no autorizados</div>
+            <div class="comp-sub">Desglose del chofer por motivo, con cantidad, participación y monto valorizado.</div>
+          </div>
+          <div class="driver-reasons-period"><span>Período</span><strong id="ficha-motivos-periodo">—</strong></div>
+        </div>
+        <div class="driver-reasons-table-wrap">
+          <table class="driver-reasons-table">
+            <thead>
+              <tr>
+                <th>Motivo</th>
+                <th>Observación</th>
+                <th>Casos no autorizados</th>
+                <th>% de casos</th>
+                <th>Monto no autorizado</th>
+                <th>% del monto</th>
+              </tr>
+            </thead>
+            <tbody id="ficha-motivos-tbody"></tbody>
+            <tfoot id="ficha-motivos-tfoot"></tfoot>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel driver-reasons-panel driver-observations-panel" id="modal-observaciones-panel">
+        <div class="driver-reasons-head">
+          <div>
+            <div class="panel-title" style="margin-bottom:3px;">Observaciones de casos no autorizados</div>
+            <div class="comp-sub">Desglose del chofer por observación, con cantidad, participación y monto valorizado.</div>
+          </div>
+          <div class="driver-reasons-period"><span>Período</span><strong id="ficha-observaciones-periodo">—</strong></div>
+        </div>
+        <div class="driver-reasons-table-wrap">
+          <table class="driver-reasons-table">
+            <thead>
+              <tr>
+                <th>Observación</th>
+                <th>Casos no autorizados</th>
+                <th>% de casos</th>
+                <th>Monto no autorizado</th>
+                <th>% del monto</th>
+              </tr>
+            </thead>
+            <tbody id="ficha-observaciones-tbody"></tbody>
+            <tfoot id="ficha-observaciones-tfoot"></tfoot>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel driver-reasons-panel" id="modal-vuelve-panel">
+        <div class="driver-reasons-head">
+          <div>
+            <div class="panel-title" style="margin-bottom:3px;">¿Vuelve mercadería?</div>
+            <div class="comp-sub">Desglose del chofer según si la mercadería vuelve, con cantidad, participación y monto valorizado.</div>
+          </div>
+          <div class="driver-reasons-period"><span>Período</span><strong id="ficha-vuelve-periodo">—</strong></div>
+        </div>
+        <div class="driver-reasons-table-wrap">
+          <table class="driver-reasons-table">
+            <thead>
+              <tr>
+                <th>Vuelve mercadería</th>
+                <th>Casos no autorizados</th>
+                <th>% de casos</th>
+                <th>Monto no autorizado</th>
+                <th>% del monto</th>
+              </tr>
+            </thead>
+            <tbody id="ficha-vuelve-tbody"></tbody>
+            <tfoot id="ficha-vuelve-tfoot"></tfoot>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel driver-reasons-panel" id="modal-cuadratura-panel">
+        <div class="driver-reasons-head">
+          <div>
+            <div class="panel-title" style="margin-bottom:3px;">Cuadratura por mes</div>
+            <div class="comp-sub">Estado de cuadratura y monto de cierre del chofer para el período seleccionado.</div>
+          </div>
+          <div class="driver-reasons-period"><span>Período</span><strong id="ficha-cuadratura-periodo">—</strong></div>
+        </div>
+        <div class="driver-reasons-table-wrap">
+          <table class="driver-reasons-table cuadratura-detail-table">
+            <thead><tr><th>Mes</th><th>Estado</th><th>Veces no cuadra</th><th>Monto cuadratura</th></tr></thead>
+            <tbody id="ficha-cuadratura-tbody"></tbody>
+            <tfoot id="ficha-cuadratura-tfoot"></tfoot>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: detalle de facturas -->
+  <div class="modal-overlay" id="modal-detalle-overlay">
+    <div class="modal-panel">
+      <div class="modal-close" id="modal-detalle-close">✕</div>
+
+      <div class="comp-head" style="padding-right:50px;">
+        <div>
+          <div class="comp-title" id="detalle-titulo">—</div>
+          <div class="comp-sub" id="detalle-sub">Detalle de facturas</div>
+        </div>
+        <div class="select-group" style="gap:16px; flex-wrap:wrap;">
+          <div class="select-group">
+            <span class="select-label">MES</span>
+            <select id="detalle-mes-filter"><option value="ALL">Todos los meses</option></select>
+          </div>
+          <div class="select-group">
+            <span class="select-label">AUTORIZACIÓN</span>
+            <select id="detalle-auth-filter">
+              <option value="ALL">Todas</option>
+              <option value="NO">Solo no autorizadas</option>
+              <option value="SI">Solo autorizadas</option>
+            </select>
+          </div>
+          <div class="select-group">
+            <span class="select-label">RECEPCIÓN</span>
+            <select id="detalle-recepcion-filter">
+              <option value="ALL">Todas</option>
+              <option value="NO">Solo no recepcionadas</option>
+              <option value="SI">Solo recepcionadas</option>
+            </select>
+          </div>
+          <div class="select-group">
+            <span class="select-label">MOTIVO</span>
+            <div class="multi-select" id="detalle-motivo-filter" data-placeholder="Todos" title="Todos están aplicados; desmarca para excluir">
+              <button type="button" class="multi-select-toggle" aria-expanded="false"><span class="multi-select-label">Todos</span><span class="multi-select-chevron">▼</span></button>
+              <div class="multi-select-menu"><div class="multi-select-actions"><button type="button" class="multi-select-action" data-action="all">Seleccionar todos</button><button type="button" class="multi-select-action" data-action="clear">Quitar todos</button></div><div class="multi-select-options"></div></div>
+            </div>
+          </div>
+          <div class="select-group">
+            <span class="select-label">OBSERVACIÓN</span>
+            <div class="multi-select" id="detalle-observacion-filter" data-placeholder="Todas" title="Todas están aplicadas; desmarca para excluir">
+              <button type="button" class="multi-select-toggle" aria-expanded="false"><span class="multi-select-label">Todas</span><span class="multi-select-chevron">▼</span></button>
+              <div class="multi-select-menu"><div class="multi-select-actions"><button type="button" class="multi-select-action" data-action="all">Seleccionar todas</button><button type="button" class="multi-select-action" data-action="clear">Quitar todas</button></div><div class="multi-select-options"></div></div>
+            </div>
+          </div>
+          <div class="select-group">
+            <span class="select-label">VUELVE MERCADERÍA</span>
+            <div class="multi-select" id="detalle-vuelve-filter" data-placeholder="Todos" title="Todos están aplicados; desmarca para excluir">
+              <button type="button" class="multi-select-toggle" aria-expanded="false"><span class="multi-select-label">Todos</span><span class="multi-select-chevron">▼</span></button>
+              <div class="multi-select-menu"><div class="multi-select-actions"><button type="button" class="multi-select-action" data-action="all">Seleccionar todos</button><button type="button" class="multi-select-action" data-action="clear">Quitar todos</button></div><div class="multi-select-options"></div></div>
+            </div>
+          </div>
+          <div class="select-group">
+            <span class="select-label">CADENA</span>
+            <div class="multi-select" id="detalle-cadena-filter" data-placeholder="Todas" title="Todas están aplicadas; desmarca para excluir">
+              <button type="button" class="multi-select-toggle" aria-expanded="false"><span class="multi-select-label">Todas</span><span class="multi-select-chevron">▼</span></button>
+              <div class="multi-select-menu"><div class="multi-select-actions"><button type="button" class="multi-select-action" data-action="all">Seleccionar todas</button><button type="button" class="multi-select-action" data-action="clear">Quitar todas</button></div><div class="multi-select-options"></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="detalle-summary" id="detalle-summary"></div>
+
+      <div class="table-panel" id="detalle-resultados">
+        <table class="detalle-table">
+          <thead>
+            <tr>
+              <th>NCV</th><th>Fecha</th><th>Tipo</th><th>Cliente</th><th>Comuna</th>
+              <th>Motivo</th><th>Observación</th><th>Vuelve mercadería</th><th>Producto</th><th>Cadena</th><th>Recepción</th><th>Autoriza</th><th class="num">Monto</th>
+            </tr>
+          </thead>
+          <tbody id="detalle-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+Chart.register(ChartDataLabels);
+
+const SOURCES = {
+  checklist:    "https://docs.google.com/spreadsheets/d/e/2PACX-1vQSbMs8o8uL75fv1lm2T7bu5-ior8pwn7KFtrxnfzdYQSMio2rQL3oyAlMKNlQcI4wtbVnvdB5ezmzJ/pub?gid=1071984599&single=true&output=csv",
+  autorizacion: "https://docs.google.com/spreadsheets/d/e/2PACX-1vQSbMs8o8uL75fv1lm2T7bu5-ior8pwn7KFtrxnfzdYQSMio2rQL3oyAlMKNlQcI4wtbVnvdB5ezmzJ/pub?gid=991183730&single=true&output=csv",
+  nulas:        "https://docs.google.com/spreadsheets/d/e/2PACX-1vQSbMs8o8uL75fv1lm2T7bu5-ior8pwn7KFtrxnfzdYQSMio2rQL3oyAlMKNlQcI4wtbVnvdB5ezmzJ/pub?gid=1029321056&single=true&output=csv",
+  rebajes:      "https://docs.google.com/spreadsheets/d/e/2PACX-1vQSbMs8o8uL75fv1lm2T7bu5-ior8pwn7KFtrxnfzdYQSMio2rQL3oyAlMKNlQcI4wtbVnvdB5ezmzJ/pub?gid=1221136650&single=true&output=csv",
+  premios:      "https://docs.google.com/spreadsheets/d/e/2PACX-1vQSbMs8o8uL75fv1lm2T7bu5-ior8pwn7KFtrxnfzdYQSMio2rQL3oyAlMKNlQcI4wtbVnvdB5ezmzJ/pub?gid=1166091388&single=true&output=csv",
+  estado:       "https://docs.google.com/spreadsheets/d/e/2PACX-1vQSbMs8o8uL75fv1lm2T7bu5-ior8pwn7KFtrxnfzdYQSMio2rQL3oyAlMKNlQcI4wtbVnvdB5ezmzJ/pub?gid=2130252350&single=true&output=csv",
+  detalle:      "https://docs.google.com/spreadsheets/d/e/2PACX-1vRLVUuNRJJ1M9RfxQRI6NlN3ZkkGTNV5u3oOjhOccud3LYKF_EAHWeu70D2yL983x5divTOIPxg7dMv/pub?gid=0&single=true&output=csv",
+  noCuadra:     "https://docs.google.com/spreadsheets/d/e/2PACX-1vQSbMs8o8uL75fv1lm2T7bu5-ior8pwn7KFtrxnfzdYQSMio2rQL3oyAlMKNlQcI4wtbVnvdB5ezmzJ/pub?gid=812445574&single=true&output=csv",
+  cuadratura:   "https://docs.google.com/spreadsheets/d/e/2PACX-1vQSbMs8o8uL75fv1lm2T7bu5-ior8pwn7KFtrxnfzdYQSMio2rQL3oyAlMKNlQcI4wtbVnvdB5ezmzJ/pub?gid=1997497837&single=true&output=csv"
+};
+
+const PAGE_ID = "autorizaciones";
+
+const COMPONENTES = [
+  { key:"autorizacion", label:"Sin autorización",        desc:"Veces sin solicitar autorización de rebajo",  color:"#f0555a", money:false, direction:"max" },
+  { key:"nulas",        label:"$ nulas no autorizadas",  desc:"Monto acumulado en pesos",                    color:"#2fbf8f", money:true,  direction:"max" },
+  { key:"rebajes",      label:"$ rebajes no autorizados",desc:"Monto acumulado en pesos",                    color:"#5b6bff", money:true,  direction:"max" },
+  { key:"nocuadra",     label:"Veces no cuadra",          desc:"Cantidad de cierres mensuales con estado NO CUADRA", color:"#f0a840", money:false, direction:"max" },
+  { key:"cuadratura",   label:"$ monto cuadratura cierre",desc:"Diferencia acumulada del cierre de cuadratura",       color:"#c98fe0", money:true, direction:"abs", signed:true }
+];
+
+const MESES = ["ENERO","FEBRERO","MARZO","ABRIL","MAYO","JUNIO","JULIO","AGOSTO","SEPTIEMBRE","OCTUBRE","NOVIEMBRE","DICIEMBRE"];
+
+function parseSheetCSV(text){
+  const parsed = Papa.parse(text.trim(), { skipEmptyLines: true });
+  const rows = parsed.data;
+  const headerRow = rows[1].map(h => h.trim().toUpperCase());
+  const choferIdx = headerRow.indexOf("CHOFER");
+  const mesIdx = {};
+  MESES.forEach(m => { const idx = headerRow.indexOf(m); if (idx !== -1) mesIdx[m] = idx; });
+
+  const out = {};
+  for (let i = 2; i < rows.length; i++){
+    const row = rows[i];
+    if (!row || !row[choferIdx]) continue;
+    const nombre = row[choferIdx].trim();
+    if (!nombre) continue;
+    const valores = {};
+    MESES.forEach(m => {
+      const idx = mesIdx[m];
+      if (idx === undefined){ valores[m] = null; return; }
+      const raw = (row[idx] || "").toString().trim();
+      if (raw === "" || raw.toUpperCase() === "NO CHOFER"){ valores[m] = null; }
+      else {
+        const n = parseFloat(raw.replace(/,/g,""));
+        valores[m] = isNaN(n) ? null : n;
+      }
+    });
+    out[nombre] = valores;
+  }
+  return out;
+}
+
+function parsePremiosCSV(text){
+  const parsed = Papa.parse(text.trim(), { skipEmptyLines: true });
+  const rows = parsed.data;
+  const headerRow = rows[1].map(h => h.trim().toUpperCase());
+  const choferIdx = headerRow.indexOf("CHOFER");
+  const mesIdx = {};
+  MESES.forEach(m => { const idx = headerRow.indexOf(m); if (idx !== -1) mesIdx[m] = idx; });
+
+  const out = {};
+  for (let i = 2; i < rows.length; i++){
+    const row = rows[i];
+    if (!row || !row[choferIdx]) continue;
+    const nombre = row[choferIdx].trim();
+    if (!nombre) continue;
+    const valores = {};
+    MESES.forEach(m => {
+      const idx = mesIdx[m];
+      if (idx === undefined){ valores[m] = null; return; }
+      const raw = (row[idx] || "").toString().trim();
+      if (raw === "" || raw.toUpperCase() === "NO OBTUVO PREMIO"){ valores[m] = null; }
+      else if (raw.toUpperCase() === "SUPERMERCADO"){ valores[m] = { tipo:"supermercado", label:"Supermercado", num:1 }; }
+      else {
+        const n = parseInt(raw, 10);
+        valores[m] = !isNaN(n) ? { tipo:"cobertura", puesto:n, label:n + "° Cobertura", num:1 } : null;
+      }
+    });
+    out[nombre] = valores;
+  }
+  return out;
+}
+
+async function fetchDataset(url){
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  return parseSheetCSV(await res.text());
+}
+function parseNoCuadraCSV(text){
+  const parsed = Papa.parse(text.trim(), { skipEmptyLines:true });
+  const rows = parsed.data;
+  const headerRow = (rows[1] || []).map(h => h.toString().trim().toUpperCase());
+  const choferIdx = headerRow.indexOf("CHOFER");
+  const mesIdx = {};
+  MESES.forEach(m => { const idx = headerRow.indexOf(m); if (idx !== -1) mesIdx[m] = idx; });
+  const out = {};
+  for (let i=2; i<rows.length; i++){
+    const row = rows[i];
+    if (!row || choferIdx < 0 || !row[choferIdx]) continue;
+    const nombre = row[choferIdx].toString().trim();
+    if (!nombre) continue;
+    const valores = {};
+    MESES.forEach(m => {
+      const idx = mesIdx[m];
+      if (idx === undefined){ valores[m] = null; return; }
+      const raw = (row[idx] || "").toString().trim().toUpperCase();
+      if (!raw || raw === "NO CHOFER"){ valores[m] = null; return; }
+      if (raw === "NO CUADRA"){ valores[m] = 1; return; }
+      if (raw === "SI CUADRA" || raw === "SÍ CUADRA"){ valores[m] = 0; return; }
+      const n = parseFloat(raw.replace(/,/g,""));
+      valores[m] = isNaN(n) ? null : n;
+    });
+    out[nombre] = valores;
+  }
+  return out;
+}
+async function fetchNoCuadra(url){
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  return parseNoCuadraCSV(await res.text());
+}
+async function fetchPremios(url){
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  return parsePremiosCSV(await res.text());
+}
+
+// hoja simple: NOMBRE CHOFER | ESTADO (ACTIVO / NO ACTIVO). Sin columnas de mes.
+function parseEstadoCSV(text){
+  const parsed = Papa.parse(text.trim(), { skipEmptyLines: true });
+  const rows = parsed.data;
+  const headerRow = rows[0].map(h => h.trim().toUpperCase());
+  const nombreIdx = headerRow.indexOf("NOMBRE CHOFER");
+  const estadoIdx = headerRow.indexOf("ESTADO");
+
+  const out = {};
+  for (let i = 1; i < rows.length; i++){
+    const row = rows[i];
+    if (!row || !row[nombreIdx]) continue;
+    const nombre = row[nombreIdx].trim();
+    if (!nombre) continue;
+    const estadoRaw = (row[estadoIdx] || "").toString().trim().toUpperCase();
+    out[nombre] = estadoRaw === "NO ACTIVO" ? "inactivo" : "activo";
+  }
+  return out;
+}
+async function fetchEstado(url){
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  return parseEstadoCSV(await res.text());
+}
+function esActivo(nombre){
+  // si el chofer no aparece en la hoja de estado, se asume activo por defecto
+  return (DATA.estado && DATA.estado[nombre]) !== "inactivo";
+}
+
+// hoja de detalle: una fila por factura/rebajo. Columnas:
+// NCV, FECHA (D/M/AAAA), RUT CLIENTE, NOMBRE CLIENTE, MONTO NC, ESTADO (TOTAL/PARCIAL),
+// COMUNA, VD, DESPACHO (chofer), MOTIVO, CODIGO, PRODUCTO, AUTORIZA, OBSERVACION, ¿VUELVE MERCADERIA?, RESPONSABLE, RECEPCION, CADENA
+function parseDetalleCSV(text){
+  const parsed = Papa.parse(text.trim(), { skipEmptyLines: true, header: true });
+  const rows = parsed.data;
+  const out = [];
+  rows.forEach(row => {
+    const despacho = (row["DESPACHO"] || "").trim();
+    const fechaRaw = (row["FECHA"] || "").trim();
+    if (!despacho || !fechaRaw) return;
+
+    const parts = fechaRaw.split("/");
+    if (parts.length !== 3) return;
+    const dayNum = parseInt(parts[0], 10);
+    const monthNum = parseInt(parts[1], 10);
+    const yearNum = parseInt(parts[2], 10);
+    if (isNaN(monthNum) || monthNum < 1 || monthNum > 12) return;
+    const mes = MESES[monthNum - 1];
+    const fechaOrden = new Date(yearNum, monthNum - 1, dayNum).getTime();
+
+    const estadoRaw = (row["ESTADO"] || "").trim().toUpperCase();
+    const tipo = estadoRaw === "TOTAL" ? "nulas" : "rebajes"; // TOTAL -> factura nula, PARCIAL -> rebajo
+
+    const monto = parseFloat((row["MONTO NC"] || "0").toString().replace(/,/g,"")) || 0;
+    const autorizaRaw = (row["AUTORIZA"] || "").trim();
+    const autorizada = !autorizaRaw.toUpperCase().includes("NO SOLICITA");
+    const vuelveRaw = (row["¿VUELVE MERCADERIA?"] || row["VUELVE MERCADERIA"] || row["¿VUELVE MERCADERÍA?"] || row["VUELVE MERCADERÍA"] || "").toString().trim().toUpperCase();
+    const vuelveMercaderia = (vuelveRaw === "SÍ" || vuelveRaw === "SI") ? "SI" : (vuelveRaw === "NO" ? "NO" : (vuelveRaw || "SIN DATO"));
+    const recepcionRaw = (row["RECEPCION"] || "").trim();
+    const recepcionNormalizada = recepcionRaw.toUpperCase();
+    // Una celda vacía también se considera pendiente/no recepcionada.
+    const recepcionada = recepcionRaw !== "" && !recepcionNormalizada.includes("NO RECEPCIONADO");
+
+    out.push({
+      chofer: despacho,
+      mes: mes,
+      tipo: tipo,
+      ncv: (row["NCV"] || "").trim(),
+      fecha: fechaRaw,
+      fechaOrden: fechaOrden,
+      cliente: (row["NOMBRE CLIENTE"] || "").trim(),
+      monto: monto,
+      estado: estadoRaw,
+      comuna: (row["COMUNA"] || "").trim(),
+      motivo: (row["MOTIVO"] || "").trim(),
+      observacion: (row["OBSERVACION"] || "").trim() || "SIN OBSERVACION",
+      vuelveMercaderia: vuelveMercaderia,
+      producto: (row["PRODUCTO"] || "").trim(),
+      autoriza: autorizaRaw,
+      autorizada: autorizada,
+      recepcion: recepcionRaw || "NO RECEPCIONADO",
+      recepcionada: recepcionada,
+      cadena: (row["CADENA"] || "").trim() || "SIN CADENA",
+      responsable: (row["RESPONSABLE"] || "").trim()
+    });
+  });
+  return out;
+}
+async function fetchDetalle(url){
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  return parseDetalleCSV(await res.text());
+}
+
+function mesesConDatos(dataset){
+  let last = -1;
+  MESES.forEach((m, i) => { Object.values(dataset).forEach(v => { if (v[m] !== null) last = Math.max(last, i); }); });
+  return MESES.slice(0, last + 1);
+}
+
+function fmtMoney(n){ if (n===null||n===undefined) return "—"; return "$" + Math.round(n).toLocaleString("es-CL"); }
+function fmtMoneyShort(n){
+  if (n===null||n===undefined) return "—";
+  const abs = Math.abs(n);
+  if (abs>=1000000) return "$"+(n/1000000).toFixed(1).replace(/\.0$/,"")+"M";
+  if (abs>=1000) return "$"+Math.round(n/1000)+"k";
+  return "$"+Math.round(n);
+}
+function fmtNum(n){ if (n===null||n===undefined) return "—"; return Math.round(n).toLocaleString("es-CL"); }
+function mesLabel(m){ return m.slice(0,1) + m.slice(1,3).toLowerCase(); }
+function capitalizar(m){ return m.charAt(0) + m.slice(1).toLowerCase(); }
+function sumDataset(valores, meses){
+  let total = 0, any = false;
+  meses.forEach(m => { if (valores[m] !== null){ total += valores[m]; any = true; } });
+  return any ? total : null;
+}
+function normalizarDimension(valor, fallback){
+  const limpio = (valor || "").toString().trim();
+  return limpio || fallback;
+}
+function coincideFiltrosGlobales(f){
+  const motivo = normalizarDimension(f.motivo, "SIN MOTIVO");
+  const observacion = normalizarDimension(f.observacion, "SIN OBSERVACION");
+  const vuelve = normalizarDimension(f.vuelveMercaderia, "SIN DATO");
+  const cadena = normalizarDimension(f.cadena, "SIN CADENA");
+  const tipo = f.tipo === "nulas" ? "TOTAL NULA" : "REBAJE PARCIAL";
+  return currentTipos.has(tipo)
+    && currentMotivos.has(motivo)
+    && currentObservaciones.has(observacion)
+    && currentVuelveMercaderia.has(vuelve)
+    && currentCadenas.has(cadena);
+}
+function valorMes(key, nombre, m){
+  if (key === "premios"){
+    const p = DATA.premios[nombre] && DATA.premios[nombre][m];
+    return p ? 1 : null;
+  }
+  if (["autorizacion","nulas","rebajes"].includes(key) && DATA.detalle){
+    const filas = DATA.detalle.filter(f =>
+      f.chofer === nombre && f.mes === m && !f.autorizada && coincideFiltrosGlobales(f)
+    );
+    if (key === "autorizacion") return filas.length;
+    return filas
+      .filter(f => f.tipo === key)
+      .reduce((acc,f) => acc + f.monto, 0);
+  }
+  const ds = DATA[key] && DATA[key][nombre];
+  return ds ? ds[m] : null;
+}
+function totalComponente(key, nombre, meses){
+  let total = 0, any = false;
+  meses.forEach(m => { const v = valorMes(key, nombre, m); if (v !== null){ total += v; any = true; } });
+  return any ? total : null;
+}
+
+let DATA = {};
+let MONTHS = [];
+let charts = {};
+let currentMes = "LAST3";
+let currentTipos = new Set();
+let currentMotivos = new Set();
+let currentObservaciones = new Set();
+let currentVuelveMercaderia = new Set();
+let currentCadenas = new Set();
+let evoMesRango = {}; // { [componentKey]: [meses seleccionados] } - filtro local, no afecta el resto del dashboard
+
+const LINE_COLORS = ["#5b6bff","#2fbf8f","#f0a840","#f0555a","#7fa8e0","#c98fe0",
+  "#8fd147","#e089b0","#4dc4e0","#e0a344","#89b8e0","#d47ae0","#6fd4a0","#e0745b","#a3a8e0"];
+
+function mesesActivos(filtro){
+  if (filtro === "ALL") return MONTHS;
+  if (filtro === "LAST3") return MONTHS.slice(-3);
+  return [filtro];
+}
+function rangoLabel(filtro){
+  const meses = mesesActivos(filtro);
+  if (!meses.length) return "Sin período";
+  if (meses.length === 1) return capitalizar(meses[0]) + " 2026";
+  return capitalizar(meses[0]) + " – " + capitalizar(meses[meses.length-1]) + " 2026";
+}
+
+function fmtPct(n){
+  return (Number.isFinite(n) ? n : 0).toLocaleString("es-CL", { minimumFractionDigits:1, maximumFractionDigits:1 }) + "%";
+}
+function filasPeriodoGlobal({ soloNoAutorizadas = false } = {}){
+  const meses = mesesActivos(currentMes);
+  return (DATA.detalle || []).filter(f =>
+    meses.includes(f.mes)
+    && coincideFiltrosGlobales(f)
+    && (!soloNoAutorizadas || !f.autorizada)
+  );
+}
+function construirDesglose(filas, campo){
+  const grupos = new Map();
+  filas.forEach(f => {
+    const fallback = campo === "cadena" ? "SIN CADENA" : (campo === "observacion" ? "SIN OBSERVACION" : (campo === "vuelveMercaderia" ? "SIN DATO" : "SIN MOTIVO"));
+    const nombre = normalizarDimension(f[campo], fallback);
+    const actual = grupos.get(nombre) || { nombre, casos:0, monto:0 };
+    actual.casos += 1;
+    actual.monto += f.monto || 0;
+    grupos.set(nombre, actual);
+  });
+  const totalCasos = filas.length;
+  const totalMonto = filas.reduce((acc,f) => acc + (f.monto || 0), 0);
+  return [...grupos.values()]
+    .map(r => ({ ...r, pctCasos: totalCasos ? r.casos/totalCasos*100 : 0, pctMonto: totalMonto ? r.monto/totalMonto*100 : 0 }))
+    .sort((a,b) => b.casos-a.casos || b.monto-a.monto || a.nombre.localeCompare(b.nombre,"es"));
+}
+function renderDimensionRows(tbodyId, rows, dimension, clickable = false){
+  const tbody = document.getElementById(tbodyId);
+  if (!tbody) return;
+  if (!rows.length){
+    tbody.innerHTML = '<tr><td colspan="5" class="dimension-empty">Sin datos para los filtros seleccionados</td></tr>';
+    return;
+  }
+  tbody.innerHTML = rows.map((r,i) => `
+    <tr>
+      <td>${clickable ? `<button type="button" class="dimension-name-btn" data-index="${i}">${r.nombre}</button>` : r.nombre}</td>
+      <td>${fmtNum(r.casos)}</td>
+      <td>${fmtPct(r.pctCasos)}</td>
+      <td>${fmtMoney(r.monto)}</td>
+      <td>${fmtPct(r.pctMonto)}</td>
+    </tr>`).join("");
+  if (clickable){
+    tbody.querySelectorAll(".dimension-name-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const row = rows[Number(btn.dataset.index)];
+        const selectId = dimension === "motivo" ? "motivo-global" : (dimension === "observacion" ? "observacion-global" : "cadena-global");
+        setMultiSelectValues(selectId, [row.nombre], false);
+        if (dimension === "motivo") currentMotivos = new Set([row.nombre]);
+        else if (dimension === "observacion") currentObservaciones = new Set([row.nombre]);
+        else currentCadenas = new Set([row.nombre]);
+        refreshAll();
+        document.querySelector(".topbar").scrollIntoView({ behavior:"smooth", block:"start" });
+      });
+    });
+  }
+}
+function renderMainAnalytics(){
+  // Las métricas globales se retiraron; los filtros permanecen activos en la barra superior.
+}
+
+function buildComponentSectionHTML(comp){
+  return `
+  <div class="comp-section" id="comp-${comp.key}" style="--comp-color:${comp.color};">
+    <div class="comp-head">
+      <div class="comp-head-left">
+        <span class="comp-dot"></span>
+        <div>
+          <div class="comp-title-row">
+            <div class="comp-title">${comp.label}</div>
+            <div class="comp-period-inline" aria-label="Período filtrado">
+              <span class="period-mini-label">Período</span>
+              <span class="period-mini-value" id="period-${comp.key}">—</span>
+            </div>
+          </div>
+          <div class="comp-sub">${comp.desc}</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="podium-row" id="podium-${comp.key}"></div>
+
+    <div class="chart-row">
+      <div class="panel">
+        <div class="panel-title">Ranking del período — top 4</div>
+        <div class="chart-box"><canvas id="chart-rank-${comp.key}"></canvas></div>
+      </div>
+      <div class="panel">
+        <div class="panel-toolbar">
+          <div class="panel-title" style="margin-bottom:0;">${comp.key === "premios" ? "Detalle de premios — top 4" : "Evolución mensual — top 4"}</div>
+          <select class="evo-mes-filter" data-comp="${comp.key}">
+            <option value="ALL">Todos los meses</option>
+          </select>
+        </div>
+        ${comp.key === "premios"
+          ? `<div class="premios-grid" id="premios-grid-${comp.key}"></div>`
+          : `<div class="chart-box"><canvas id="chart-evo-${comp.key}"></canvas></div>`}
+      </div>
+    </div>
+
+    <div class="table-panel">
+      <table>
+        <thead><tr id="thead-${comp.key}"></tr></thead>
+        <tbody id="tbody-${comp.key}"></tbody>
+      </table>
+    </div>
+  </div>`;
+}
+
+function renderJumpNav(){
+  const nav = document.getElementById("jump-nav");
+  let html = "";
+  COMPONENTES.forEach(c => {
+    html += `<button class="jump-btn" data-target="comp-${c.key}">${c.label}</button>`;
+  });
+  nav.innerHTML = html;
+  nav.querySelectorAll(".jump-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.getElementById(btn.dataset.target).scrollIntoView({ behavior:"smooth", block:"start" });
+    });
+  });
+}
+
+function renderPodium(comp, rows){
+  const el = document.getElementById("podium-" + comp.key);
+  const medalColors = ["#f0c040","#c7cace","#c98a4a"];
+  const criterioLabel = comp.direction === "min"
+    ? '<div class="podium-hint">Ordenado de menor a mayor — menos es mejor en este indicador</div>'
+    : comp.direction === "abs"
+      ? '<div class="podium-hint">Ordenado por mayor desviación absoluta del período</div>'
+      : '<div class="podium-hint">Ordenado de mayor a menor</div>';
+  let html = criterioLabel;
+  rows.slice(0,3).forEach((r, i) => {
+    const val = comp.money ? fmtMoney(r.v) : fmtNum(r.v);
+    html += `
+      <div class="podium-card" data-nombre="${r.n}">
+        <span class="podium-rank" style="background:${medalColors[i]}22;color:${medalColors[i]};">${i+1}°</span>
+        <div class="podium-name">${r.n}</div>
+        <div class="podium-value" style="color:${comp.color};">${val}</div>
+      </div>`;
+  });
+  el.innerHTML = html;
+  el.querySelectorAll(".podium-card").forEach(card => {
+    card.addEventListener("click", () => irAFicha(card.dataset.nombre));
+  });
+}
+
+function renderRankChart(comp, rows){
+  const ctx = document.getElementById("chart-rank-" + comp.key).getContext("2d");
+  const id = "chart-rank-" + comp.key;
+  if (charts[id]) charts[id].destroy();
+  charts[id] = new Chart(ctx, {
+    type: "bar",
+    data: {
+      labels: rows.map(r => r.n),
+      datasets: [{ data: rows.map(r => r.v), backgroundColor: comp.color, borderRadius:5, maxBarThickness:18 }]
+    },
+    options: {
+      indexAxis: "y",
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: "nearest", axis: "y", intersect: false },
+      onHover: (e, els) => { e.native.target.style.cursor = els.length ? "pointer" : "default"; },
+      onClick: (e, els) => { if (els.length) irAFicha(rows[els[0].index].n); },
+      plugins: {
+        legend:{ display:false },
+        tooltip:{ callbacks:{ label:(c)=> comp.money?fmtMoney(c.parsed.x):fmtNum(c.parsed.x) } },
+        datalabels:{
+          align:"end", anchor:"end", offset:4, color:"#c7cace",
+          font:{ size:10, family:"Inter, sans-serif", weight:600 },
+          formatter:(v)=> comp.money?fmtMoneyShort(v):fmtNum(v)
+        }
+      },
+      scales: {
+        x:{ beginAtZero:true, grid:{ color:"#1c1f24" }, ticks:{ color:"#64686f", font:{ size:10 }, callback:(v)=> comp.money?fmtMoneyShort(v):v } },
+        y:{ grid:{ display:false }, ticks:{ color:"#c7cace", font:{ size:10.5 } } }
+      }
+    }
+  });
+}
+
+function renderEvoChart(comp, nombres){
+  const ctx = document.getElementById("chart-evo-" + comp.key).getContext("2d");
+  const id = "chart-evo-" + comp.key;
+  if (charts[id]) charts[id].destroy();
+
+  const mesesLocal = evoMesRango[comp.key] || MONTHS;
+
+  const datasets = nombres.map((n,i) => {
+    const color = LINE_COLORS[i % LINE_COLORS.length];
+    const values = mesesLocal.map(m => valorMes(comp.key, n, m));
+    return { label:n, data:values, borderColor:color, backgroundColor:color, borderWidth:1.6, pointRadius:3, fill:false, tension:0.25, spanGaps:true };
+  });
+
+  charts[id] = new Chart(ctx, {
+    type: "line",
+    data: { labels: mesesLocal.map(mesLabel), datasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode:"nearest", intersect:false },
+      plugins: {
+        legend: {
+          display: true,
+          position: "bottom",
+          labels: { color:"#c7cace", font:{ size:11, family:"Inter, sans-serif" }, boxWidth:10, boxHeight:10, padding:12, usePointStyle:true, pointStyle:"circle" }
+        },
+        tooltip: {
+          callbacks: {
+            label: (c) => {
+              const v = c.parsed.y;
+              if (v === null) return c.dataset.label + ": sin dato";
+              const val = comp.key === "premios" ? "con premio" : (comp.money ? fmtMoney(v) : fmtNum(v));
+              return c.dataset.label + ": " + val;
+            }
+          }
+        },
+        datalabels: {
+          display: (c) => c.dataset.data[c.dataIndex] !== null,
+          align: "top", anchor:"end", offset:3,
+          color: (c) => c.dataset.borderColor,
+          font: { size:9.5, family:"Inter, sans-serif", weight:600 },
+          formatter: (v) => comp.key === "premios" ? "" : (comp.money ? fmtMoneyShort(v) : fmtNum(v))
+        }
+      },
+      scales: {
+        y:{ beginAtZero:true, grid:{ color:"#1c1f24" }, ticks:{ color:"#64686f", font:{ size:10 }, callback:(v)=> comp.key==="premios" ? (v===1?"Sí":"") : (comp.money?fmtMoneyShort(v):v) } },
+        x:{ grid:{ display:false }, ticks:{ color:"#64686f", font:{ size:10 } } }
+      }
+    }
+  });
+}
+
+function renderPremiosGrid(nombres){
+  const el = document.getElementById("premios-grid-premios");
+  if (!el) return;
+
+  if (!nombres.length){
+    el.innerHTML = '<div class="premios-grid-empty">Sin choferes con premios en este período</div>';
+    return;
+  }
+
+  const meses = evoMesRango["premios"] || MONTHS;
+  let html = "";
+  nombres.forEach((n, i) => {
+    const color = LINE_COLORS[i % LINE_COLORS.length];
+    let chipsHtml = "";
+    meses.forEach(m => {
+      const p = DATA.premios[n] && DATA.premios[n][m];
+      let cls = "chip", val = "—";
+      if (p){ val = p.label; cls += p.tipo === "supermercado" ? " super" : " won"; }
+      chipsHtml += `<div class="${cls}"><span class="chip-mes">${mesLabel(m)}</span><span class="chip-val">${val}</span></div>`;
+    });
+    html += `
+      <div class="premios-grid-row">
+        <span class="premios-grid-name" style="color:${color};">${n}</span>
+        <div class="premios-grid-chips">${chipsHtml}</div>
+      </div>`;
+  });
+  el.innerHTML = html;
+}
+
+function buildTableRow(comp, r, i, meses, inactivo){
+  const rankCell = inactivo ? '<span class="empty-cell">—</span>' : (i+1);
+  const nameCell = inactivo
+    ? `${r.n} <span class="badge-inactivo">Inactivo</span>`
+    : r.n;
+  let html = `<tr data-nombre="${r.n}" class="${inactivo ? 'row-inactivo' : ''}"><td>${rankCell}</td><td>${nameCell}</td>`;
+  meses.forEach(m => {
+    const v = valorMes(comp.key, r.n, m);
+    let cellVal;
+    if (v === null) cellVal = '<span class="empty-cell">—</span>';
+    else if (comp.key === "premios"){
+      const p = DATA.premios[r.n][m];
+      cellVal = p.tipo === "supermercado" ? "Superm." : (p.puesto + "°");
+    } else {
+      cellVal = comp.money ? fmtMoneyShort(v) : fmtNum(v);
+    }
+    html += `<td class="num">${cellVal}</td>`;
+  });
+  const val = comp.money ? fmtMoney(r.v) : fmtNum(r.v);
+  html += `<td class="num total-col">${val}</td></tr>`;
+  return html;
+}
+
+function renderComponentTable(comp, rows, inactivosRows){
+  const meses = mesesActivos(currentMes);
+  const thead = document.getElementById("thead-" + comp.key);
+  const tbody = document.getElementById("tbody-" + comp.key);
+
+  let theadHtml = "<th>#</th><th>Chofer</th>";
+  meses.forEach(m => { theadHtml += `<th>${mesLabel(m)}</th>`; });
+  theadHtml += "<th>Total</th>";
+  thead.innerHTML = theadHtml;
+
+  let bodyHtml = "";
+  rows.forEach((r, i) => { bodyHtml += buildTableRow(comp, r, i, meses, false); });
+
+  if (inactivosRows && inactivosRows.length){
+    const colspan = meses.length + 3;
+    bodyHtml += `<tr class="inactivos-separator"><td colspan="${colspan}">Choferes inactivos — no cuentan en el ranking</td></tr>`;
+    inactivosRows.forEach((r, i) => { bodyHtml += buildTableRow(comp, r, i, meses, true); });
+  }
+
+  tbody.innerHTML = bodyHtml;
+
+  tbody.querySelectorAll("tr[data-nombre]").forEach(tr => {
+    tr.style.cursor = "pointer";
+    tr.addEventListener("click", () => irAFicha(tr.dataset.nombre));
+  });
+}
+
+function valorVisibleComponente(comp, v){
+  if (v === null || v === undefined) return false;
+  return comp.signed ? v !== 0 : v > 0;
+}
+function compararComponente(comp, a, b){
+  if (comp.direction === "abs") return Math.abs(b.v) - Math.abs(a.v);
+  if (comp.direction === "min") return a.v - b.v;
+  return b.v - a.v;
+}
+function renderComponentSection(comp){
+  const meses = mesesActivos(currentMes);
+  const periodoEl = document.getElementById("period-" + comp.key);
+  if (periodoEl) periodoEl.textContent = rangoLabel(currentMes);
+  const nombres = Object.keys(DATA.checklist).sort();
+
+  const rows = nombres
+    .filter(n => esActivo(n))
+    .map(n => ({ n, v: totalComponente(comp.key, n, meses) }))
+    .filter(r => valorVisibleComponente(comp, r.v))
+    .sort((a,b) => compararComponente(comp, a, b));
+
+  const rowsDesc = [...rows].sort((a,b) => compararComponente(comp, a, b));
+  const top4 = rowsDesc.slice(0, 4);
+  const top4Nombres = top4.map(r => r.n);
+
+  const inactivosRows = nombres
+    .filter(n => !esActivo(n))
+    .map(n => ({ n, v: totalComponente(comp.key, n, meses) }))
+    .filter(r => valorVisibleComponente(comp, r.v))
+    .sort((a,b) => compararComponente(comp, a, b));
+
+  renderPodium(comp, rows);
+  renderRankChart(comp, top4);
+  if (comp.key === "premios"){
+    renderPremiosGrid(top4Nombres);
+  } else {
+    renderEvoChart(comp, top4Nombres);
+  }
+  renderComponentTable(comp, rowsDesc, inactivosRows);
+}
+
+function renderAllComponents(){
+  COMPONENTES.forEach(comp => renderComponentSection(comp));
+}
+
+function irAFicha(nombre){
+  const badge = esActivo(nombre) ? "" : ' <span class="badge-inactivo">Inactivo</span>';
+  document.getElementById("modal-nombre").innerHTML = nombre + badge;
+  document.getElementById("modal-overlay").classList.add("open");
+  renderKPIs(nombre);
+  renderChoferCharts(nombre);
+}
+
+function cerrarModal(){
+  document.getElementById("modal-overlay").classList.remove("open");
+}
+
+// ============ MODAL 2: detalle de facturas ============
+let detalleActual = { nombre: null, tipo: null };
+
+function abrirDetalleFacturas(nombre, tipo, opciones = {}){
+  detalleActual = { nombre, tipo };
+  document.getElementById("detalle-titulo").innerHTML = nombre;
+  document.getElementById("detalle-sub").textContent =
+    tipo === "nulas"
+      ? "Detalle de facturas nulas (TOTAL)"
+      : tipo === "rebajes"
+        ? "Detalle de rebajes parciales (PARCIAL)"
+        : "Detalle combinado de facturas nulas y rebajes parciales";
+
+  const mesFilter = document.getElementById("detalle-mes-filter");
+  const authFilter = document.getElementById("detalle-auth-filter");
+  const recepcionFilter = document.getElementById("detalle-recepcion-filter");
+  mesFilter.value = opciones.mes || currentMes;
+  // Las tarjetas de nulas/rebajes representan casos NO autorizados. Si el detalle
+  // se abre desde ellas, conserva ese contexto en vez de volver a mostrar autorizadas.
+  const authOrigen = opciones.auth || ((tipo === "nulas" || tipo === "rebajes") ? "NO" : "ALL");
+  authFilter.value = authOrigen;
+  recepcionFilter.value = opciones.recepcion || "ALL";
+  setMultiSelectValues("detalle-motivo-filter", normalizarSeleccionMultiple(opciones.motivo, currentMotivos), false);
+  setMultiSelectValues("detalle-observacion-filter", normalizarSeleccionMultiple(opciones.observacion, currentObservaciones), false);
+  setMultiSelectValues("detalle-vuelve-filter", normalizarSeleccionMultiple(opciones.vuelve, currentVuelveMercaderia), false);
+  setMultiSelectValues("detalle-cadena-filter", normalizarSeleccionMultiple(opciones.cadena, currentCadenas), false);
+
+  const overlay = document.getElementById("modal-detalle-overlay");
+  overlay.classList.add("open");
+  overlay.scrollTop = 0;
+  renderDetalleFacturas();
+
+  if (opciones.irATabla){
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      document.getElementById("detalle-resultados").scrollIntoView({ behavior:"smooth", block:"start" });
+    }));
+  }
+}
+
+function abrirDetalleDesdeResumen(nombre, mes, filtro){
+  abrirDetalleFacturas(nombre, "ALL", {
+    mes,
+    auth: filtro === "NO_AUTH" ? "NO" : "ALL",
+    recepcion: filtro === "NO_RECEPCION" ? "NO" : "ALL",
+    motivo: [...currentMotivos],
+    observacion: [...currentObservaciones],
+    vuelve: filtro === "VUELVE_SI" ? ["SI"] : (filtro === "VUELVE_NO" ? ["NO"] : [...currentVuelveMercaderia]),
+    cadena: [...currentCadenas],
+    irATabla: true
+  });
+}
+
+function cerrarModalDetalle(){
+  document.getElementById("modal-detalle-overlay").classList.remove("open");
+}
+
+function renderDetalleFacturas(){
+  const { nombre, tipo } = detalleActual;
+  if (!nombre) return;
+
+  const mesFiltro = document.getElementById("detalle-mes-filter").value;
+  const authFiltro = document.getElementById("detalle-auth-filter").value;
+  const recepcionFiltro = document.getElementById("detalle-recepcion-filter").value;
+  const motivoFiltros = getMultiSelectValues("detalle-motivo-filter");
+  const observacionFiltros = getMultiSelectValues("detalle-observacion-filter");
+  const vuelveFiltros = getMultiSelectValues("detalle-vuelve-filter");
+  const cadenaFiltros = getMultiSelectValues("detalle-cadena-filter");
+
+  // Base del detalle. Para medir el peso de las OBSERVACIONES mantenemos una copia
+  // con todos los filtros actuales, excepto Observación. Así el % indica cuánto
+  // representan las observaciones seleccionadas dentro del universo comparable.
+  let filasSinObservacion = DATA.detalle.filter(f => f.chofer === nombre && (tipo === "ALL" || f.tipo === tipo));
+  if (mesFiltro !== "ALL") {
+    const mesesDetalle = mesesActivos(mesFiltro);
+    filasSinObservacion = filasSinObservacion.filter(f => mesesDetalle.includes(f.mes));
+  }
+  filasSinObservacion = filasSinObservacion.filter(f => motivoFiltros.includes(normalizarDimension(f.motivo,"SIN MOTIVO")));
+  filasSinObservacion = filasSinObservacion.filter(f => vuelveFiltros.includes(normalizarDimension(f.vuelveMercaderia,"SIN DATO")));
+  filasSinObservacion = filasSinObservacion.filter(f => cadenaFiltros.includes(normalizarDimension(f.cadena,"SIN CADENA")));
+
+  let filasBase = filasSinObservacion.filter(f => observacionFiltros.includes(normalizarDimension(f.observacion,"SIN OBSERVACION")));
+
+  const totalCasos = filasBase.length;
+  const autorizadas = filasBase.filter(f => f.autorizada).length;
+  const noAutorizadas = totalCasos - autorizadas;
+  const recepcionadas = filasBase.filter(f => f.recepcionada).length;
+  const noRecepcionadas = totalCasos - recepcionadas;
+  const pctAutorizadas = totalCasos ? (autorizadas / totalCasos) * 100 : 0;
+  const pctNoAutorizadas = totalCasos ? (noAutorizadas / totalCasos) * 100 : 0;
+  const pctRecepcionadas = totalCasos ? (recepcionadas / totalCasos) * 100 : 0;
+  const pctNoRecepcionadas = totalCasos ? (noRecepcionadas / totalCasos) * 100 : 0;
+  const fmtPct = n => n.toLocaleString("es-CL", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "%";
+
+  let filas = [...filasBase];
+  if (authFiltro === "NO") filas = filas.filter(f => !f.autorizada);
+  if (authFiltro === "SI") filas = filas.filter(f => f.autorizada);
+  if (recepcionFiltro === "NO") filas = filas.filter(f => !f.recepcionada);
+  if (recepcionFiltro === "SI") filas = filas.filter(f => f.recepcionada);
+  filas.sort((a,b) => b.fechaOrden - a.fechaOrden);
+
+  // Universo equivalente sin aplicar Observación, pero respetando autorización
+  // y recepción. Se usa como denominador para las métricas de Observación.
+  let filasUniversoObservacion = [...filasSinObservacion];
+  if (authFiltro === "NO") filasUniversoObservacion = filasUniversoObservacion.filter(f => !f.autorizada);
+  if (authFiltro === "SI") filasUniversoObservacion = filasUniversoObservacion.filter(f => f.autorizada);
+  if (recepcionFiltro === "NO") filasUniversoObservacion = filasUniversoObservacion.filter(f => !f.recepcionada);
+  if (recepcionFiltro === "SI") filasUniversoObservacion = filasUniversoObservacion.filter(f => f.recepcionada);
+
+  const obsCasos = filas.length;
+  const universoObsCasos = filasUniversoObservacion.length;
+  const obsMonto = filas.reduce((acc,f) => acc + f.monto, 0);
+  const universoObsMonto = filasUniversoObservacion.reduce((acc,f) => acc + f.monto, 0);
+  const pctObsCasos = universoObsCasos ? (obsCasos / universoObsCasos) * 100 : 0;
+  const pctObsMonto = universoObsMonto ? (obsMonto / universoObsMonto) * 100 : 0;
+
+  // Universo comparable para medir el peso del filtro ¿Vuelve mercadería?:
+  // conserva período, tipo, motivo, observación, cadena, autorización y recepción,
+  // pero ignora únicamente el filtro de Vuelve mercadería.
+  let filasUniversoVuelve = DATA.detalle.filter(f => f.chofer === nombre && (tipo === "ALL" || f.tipo === tipo));
+  if (mesFiltro !== "ALL") {
+    const mesesDetalleVuelve = mesesActivos(mesFiltro);
+    filasUniversoVuelve = filasUniversoVuelve.filter(f => mesesDetalleVuelve.includes(f.mes));
+  }
+  filasUniversoVuelve = filasUniversoVuelve.filter(f => motivoFiltros.includes(normalizarDimension(f.motivo,"SIN MOTIVO")));
+  filasUniversoVuelve = filasUniversoVuelve.filter(f => observacionFiltros.includes(normalizarDimension(f.observacion,"SIN OBSERVACION")));
+  filasUniversoVuelve = filasUniversoVuelve.filter(f => cadenaFiltros.includes(normalizarDimension(f.cadena,"SIN CADENA")));
+  if (authFiltro === "NO") filasUniversoVuelve = filasUniversoVuelve.filter(f => !f.autorizada);
+  if (authFiltro === "SI") filasUniversoVuelve = filasUniversoVuelve.filter(f => f.autorizada);
+  if (recepcionFiltro === "NO") filasUniversoVuelve = filasUniversoVuelve.filter(f => !f.recepcionada);
+  if (recepcionFiltro === "SI") filasUniversoVuelve = filasUniversoVuelve.filter(f => f.recepcionada);
+  const universoVuelveCasos = filasUniversoVuelve.length;
+  const universoVuelveMonto = filasUniversoVuelve.reduce((acc,f) => acc + f.monto, 0);
+  const vuelveCasos = filas.length;
+  const vuelveMonto = filas.reduce((acc,f) => acc + f.monto, 0);
+  const pctVuelveCasos = universoVuelveCasos ? (vuelveCasos / universoVuelveCasos) * 100 : 0;
+  const pctVuelveMonto = universoVuelveMonto ? (vuelveMonto / universoVuelveMonto) * 100 : 0;
+
+  const totalMotivos = document.getElementById("detalle-motivo-filter")?._values?.length || 0;
+  const totalObservaciones = document.getElementById("detalle-observacion-filter")?._values?.length || 0;
+  const totalVuelve = document.getElementById("detalle-vuelve-filter")?._values?.length || 0;
+  const totalCadenas = document.getElementById("detalle-cadena-filter")?._values?.length || 0;
+  const hayFiltro = authFiltro !== "ALL" || recepcionFiltro !== "ALL"
+    || motivoFiltros.length !== totalMotivos || observacionFiltros.length !== totalObservaciones
+    || vuelveFiltros.length !== totalVuelve || cadenaFiltros.length !== totalCadenas;
+  const totalMonto = filas.reduce((acc,f) => acc + f.monto, 0);
+  const montoLabel = hayFiltro ? "Monto filtrado" : "Monto total";
+  const summary = document.getElementById("detalle-summary");
+  summary.innerHTML = `
+    <div class="detalle-summary-item">
+      <span class="lbl">Casos del chofer</span>
+      <span class="val">${totalCasos}</span>
+      ${hayFiltro ? `<span class="sub">${filas.length} mostrados</span>` : ""}
+    </div>
+    <div class="detalle-summary-item"><span class="lbl">${montoLabel}</span><span class="val">${fmtMoney(totalMonto)}</span></div>
+    <div class="detalle-summary-item">
+      <span class="lbl">Autorizadas</span>
+      <span class="val" style="color:#2fbf8f;">${fmtPct(pctAutorizadas)}</span>
+      <span class="sub">${autorizadas} de ${totalCasos} casos</span>
+    </div>
+    <div class="detalle-summary-item">
+      <span class="lbl">No autorizadas</span>
+      <span class="val" style="color:#f0555a;">${fmtPct(pctNoAutorizadas)}</span>
+      <span class="sub">${noAutorizadas} de ${totalCasos} casos</span>
+    </div>
+    <div class="detalle-summary-item">
+      <span class="lbl">Recepcionadas</span>
+      <span class="val" style="color:#2fbf8f;">${fmtPct(pctRecepcionadas)}</span>
+      <span class="sub">${recepcionadas} de ${totalCasos} casos</span>
+    </div>
+    <div class="detalle-summary-item">
+      <span class="lbl">No recepcionadas</span>
+      <span class="val" style="color:#f0a840;">${fmtPct(pctNoRecepcionadas)}</span>
+      <span class="sub">${noRecepcionadas} de ${totalCasos} casos</span>
+    </div>
+    <div class="detalle-summary-item"><span class="lbl">Motivo</span><span class="val detail-filter-value">${resumenSeleccionMultiple(motivoFiltros,"Todos",totalMotivos)}</span></div>
+    <div class="detalle-summary-item">
+      <span class="lbl">Observación</span>
+      <span class="val detail-filter-value">${resumenSeleccionMultiple(observacionFiltros,"Todas",totalObservaciones)}</span>
+      <span class="sub">${fmtNum(obsCasos)} casos · ${fmtPct(pctObsCasos)} del universo</span>
+    </div>
+    <div class="detalle-summary-item">
+      <span class="lbl">Monto observación</span>
+      <span class="val" style="color:#c98fe0;">${fmtMoney(obsMonto)}</span>
+      <span class="sub">${fmtPct(pctObsMonto)} del monto comparable</span>
+    </div>
+    <div class="detalle-summary-item">
+      <span class="lbl">Vuelve mercadería</span>
+      <span class="val detail-filter-value">${resumenSeleccionMultiple(vuelveFiltros,"Todos",totalVuelve)}</span>
+      <span class="sub">${fmtNum(vuelveCasos)} casos · ${fmtPct(pctVuelveCasos)} del universo</span>
+    </div>
+    <div class="detalle-summary-item">
+      <span class="lbl">Monto vuelve mercadería</span>
+      <span class="val" style="color:#7fa8e0;">${fmtMoney(vuelveMonto)}</span>
+      <span class="sub">${fmtPct(pctVuelveMonto)} del monto comparable</span>
+    </div>
+    <div class="detalle-summary-item"><span class="lbl">Cadena</span><span class="val detail-filter-value">${resumenSeleccionMultiple(cadenaFiltros,"Todas",totalCadenas)}</span></div>
+    <div class="detalle-summary-item"><span class="lbl">Período</span><span class="val" style="font-size:14px;">${rangoLabel(mesFiltro)}</span></div>
+  `;
+
+  const tbody = document.getElementById("detalle-tbody");
+  if (!filas.length){
+    tbody.innerHTML = `<tr><td colspan="13" style="text-align:center;color:#64686f;padding:24px 0;">Sin facturas registradas con los filtros seleccionados</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = filas.map(f => {
+    const clases = [
+      f.autorizada ? "" : "row-no-autorizada",
+      f.recepcionada ? "" : "row-no-recepcionada"
+    ].filter(Boolean).join(" ");
+    const recepcionClase = f.recepcionada ? "recepcion-ok" : "recepcion-no";
+    return `
+    <tr class="${clases}">
+      <td>${f.ncv}</td>
+      <td>${f.fecha}</td>
+      <td><span class="tipo-badge ${f.tipo === "nulas" ? "tipo-nula" : "tipo-rebajo"}">${f.tipo === "nulas" ? "Nula" : "Rebajo"}</span></td>
+      <td>${f.cliente}</td>
+      <td>${f.comuna}</td>
+      <td>${escapeHtml(normalizarDimension(f.motivo,"SIN MOTIVO"))}</td>
+      <td class="observacion-cell">${escapeHtml(normalizarDimension(f.observacion,"SIN OBSERVACION"))}</td>
+      <td><span class="vuelve-badge ${f.vuelveMercaderia === "SI" ? "vuelve-si" : (f.vuelveMercaderia === "NO" ? "vuelve-no" : "vuelve-sin")}">${escapeHtml(normalizarDimension(f.vuelveMercaderia,"SIN DATO"))}</span></td>
+      <td>${escapeHtml(f.producto)}</td>
+      <td>${normalizarDimension(f.cadena,"SIN CADENA")}</td>
+      <td><span class="recepcion-badge ${recepcionClase}">${f.recepcion}</span></td>
+      <td>${f.autoriza}</td>
+      <td class="num total-col">${fmtMoney(f.monto)}</td>
+    </tr>`;
+  }).join("");
+}
+
+const FICHA_META = {
+  checklist:    { label:"Sin checklist",    color:"#f0a840" },
+  autorizacion: { label:"Sin autorización", color:"#f0555a" },
+  nulas:        { label:"$ nulas",          color:"#2fbf8f", money:true },
+  rebajes:      { label:"$ rebajes",        color:"#5b6bff", money:true },
+  premios:      { label:"Con premio",       color:"#c98fe0" },
+  nocuadra:     { label:"Veces no cuadra",  color:"#f0a840" },
+  cuadratura:   { label:"$ cuadratura",      color:"#c98fe0", money:true }
+};
+
+function buildLineChart(canvasId, nombre, key){
+  const meta = FICHA_META[key];
+  const meses = mesesActivos(currentMes);
+  const values = meses.map(m => valorMes(key, nombre, m));
+
+  const loadingEl = document.getElementById("loading-" + key);
+  if (loadingEl) loadingEl.classList.remove("hidden");
+
+  const ctx = document.getElementById(canvasId).getContext("2d");
+  if (charts[canvasId]) charts[canvasId].destroy();
+  charts[canvasId] = new Chart(ctx, {
+    type: meses.length === 1 ? "bar" : "line",
+    data: {
+      labels: meses.map(mesLabel),
+      datasets: [{
+        label: meta.label, data: values, borderColor: meta.color,
+        backgroundColor: meses.length===1 ? meta.color : meta.color+"22",
+        borderWidth:2, borderRadius:6, pointRadius:3.5, pointBackgroundColor: meta.color,
+        fill:true, tension:0.25, spanGaps:true
+      }]
+    },
+    options: {
+      responsive:true, maintainAspectRatio:false,
+      animation: {
+        onComplete: () => { if (loadingEl) loadingEl.classList.add("hidden"); }
+      },
+      plugins: {
+        legend:{ display:false },
+        tooltip:{ callbacks:{ label:(c)=> meta.money?fmtMoney(c.parsed.y):fmtNum(c.parsed.y) } },
+        datalabels: {
+          display:(c)=> c.dataset.data[c.dataIndex] !== null,
+          align: meses.length===1 ? "end" : "top", anchor:"end", offset:4,
+          color:"#c7cace", font:{ size:10, family:"Inter, sans-serif", weight:600 },
+          formatter:(v)=> meta.money?fmtMoneyShort(v):fmtNum(v)
+        }
+      },
+      scales: {
+        y:{ beginAtZero:true, grid:{ color:"#1c1f24" }, ticks:{ color:"#64686f", font:{ size:10.5 }, callback:(v)=> meta.money?fmtMoneyShort(v):v } },
+        x:{ grid:{ display:false }, ticks:{ color:"#64686f", font:{ size:10.5 } } }
+      }
+    }
+  });
+}
+
+function renderPremiosChips(nombre){
+  const meses = mesesActivos(currentMes);
+  const datos = DATA.premios[nombre] || {};
+  const row = document.getElementById("premios-row");
+  let html = "";
+  meses.forEach(m => {
+    const v = datos[m];
+    let cls = "chip", val = "—";
+    if (v){ val = v.label; cls += v.tipo === "supermercado" ? " super" : " won"; }
+    html += `<div class="${cls}"><span class="chip-mes">${mesLabel(m)}</span><span class="chip-val">${val}</span></div>`;
+  });
+  row.innerHTML = html;
+}
+
+function renderNoAutorizadasTable(nombre){
+  const tbody = document.getElementById("no-auth-tbody");
+  const tfoot = document.getElementById("no-auth-tfoot");
+  if (!tbody || !tfoot) return;
+
+  const meses = mesesActivos(currentMes);
+  const detalleChofer = (DATA.detalle || []).filter(f => f.chofer === nombre && coincideFiltrosGlobales(f));
+
+  const datosNoCuadra = (DATA.nocuadra && DATA.nocuadra[nombre]) || {};
+  const datosCuadratura = (DATA.cuadratura && DATA.cuadratura[nombre]) || {};
+  const filas = meses.map(m => {
+    const noCuadraVal = datosNoCuadra[m];
+    const montoCuadratura = datosCuadratura[m];
+    return {
+      mes: m,
+      noAutorizadas: detalleChofer.filter(f => f.mes === m && !f.autorizada).length,
+      noRecepcionadas: detalleChofer.filter(f => f.mes === m && !f.recepcionada).length,
+      vuelveSi: detalleChofer.filter(f => f.mes === m && !f.autorizada && normalizarDimension(f.vuelveMercaderia,"SIN DATO") === "SI").length,
+      vuelveNo: detalleChofer.filter(f => f.mes === m && !f.autorizada && normalizarDimension(f.vuelveMercaderia,"SIN DATO") === "NO").length,
+      cuadraEstado: noCuadraVal === null || noCuadraVal === undefined ? null : (noCuadraVal > 0 ? "NO CUADRA" : "SI CUADRA"),
+      montoCuadratura: montoCuadratura === null || montoCuadratura === undefined ? null : montoCuadratura
+    };
+  });
+
+  if (!filas.length){
+    tbody.innerHTML = '<tr><td colspan="7" class="no-auth-empty">Sin meses disponibles para el período seleccionado</td></tr>';
+    tfoot.innerHTML = "";
+    return;
+  }
+
+  tbody.innerHTML = filas.map(f => {
+    const noAuthHtml = f.noAutorizadas === null || f.noAutorizadas === undefined
+      ? '<span class="empty-cell">—</span>'
+      : f.noAutorizadas > 0
+        ? `<button type="button" class="metric-detail-btn no-auth-link" data-mes="${f.mes}" data-filtro="NO_AUTH" aria-label="Ver ${fmtNum(f.noAutorizadas)} casos no autorizados de ${capitalizar(f.mes)}">${fmtNum(f.noAutorizadas)}</button>`
+        : fmtNum(f.noAutorizadas);
+    const noRecepcionHtml = f.noRecepcionadas > 0
+      ? `<button type="button" class="metric-detail-btn no-reception-link" data-mes="${f.mes}" data-filtro="NO_RECEPCION" aria-label="Ver ${fmtNum(f.noRecepcionadas)} casos no recepcionados de ${capitalizar(f.mes)}">${fmtNum(f.noRecepcionadas)}</button>`
+      : fmtNum(f.noRecepcionadas);
+    const vuelveSiHtml = f.vuelveSi > 0
+      ? `<button type="button" class="metric-detail-btn vuelve-si-link" data-mes="${f.mes}" data-filtro="VUELVE_SI" aria-label="Ver ${fmtNum(f.vuelveSi)} casos donde sí vuelve mercadería de ${capitalizar(f.mes)}">${fmtNum(f.vuelveSi)}</button>`
+      : fmtNum(f.vuelveSi);
+    const vuelveNoHtml = f.vuelveNo > 0
+      ? `<button type="button" class="metric-detail-btn vuelve-no-link" data-mes="${f.mes}" data-filtro="VUELVE_NO" aria-label="Ver ${fmtNum(f.vuelveNo)} casos donde no vuelve mercadería de ${capitalizar(f.mes)}">${fmtNum(f.vuelveNo)}</button>`
+      : fmtNum(f.vuelveNo);
+    const cuadraHtml = f.cuadraEstado === null
+      ? '<span class="empty-cell">—</span>'
+      : `<span class="${f.cuadraEstado === "NO CUADRA" ? "cuadra-no" : "cuadra-si"}">${f.cuadraEstado}</span>`;
+    const montoCuadraHtml = f.montoCuadratura === null
+      ? '<span class="empty-cell">—</span>'
+      : `<span class="${f.montoCuadratura < 0 ? "cuadra-monto-neg" : (f.montoCuadratura > 0 ? "cuadra-monto-pos" : "")}">${fmtMoney(f.montoCuadratura)}</span>`;
+    return `
+    <tr>
+      <td>${capitalizar(f.mes)}</td>
+      <td class="num no-auth-total">${noAuthHtml}</td>
+      <td class="num no-reception-total">${noRecepcionHtml}</td>
+      <td class="num vuelve-si-cell">${vuelveSiHtml}</td>
+      <td class="num vuelve-no-cell">${vuelveNoHtml}</td>
+      <td>${cuadraHtml}</td>
+      <td class="num">${montoCuadraHtml}</td>
+    </tr>`;
+  }).join("");
+
+  const totalNoAutorizadas = filas.reduce((acc,f) => acc + (f.noAutorizadas === null || f.noAutorizadas === undefined ? 0 : f.noAutorizadas), 0);
+  const totalNoRecepcionadas = filas.reduce((acc,f) => acc + f.noRecepcionadas, 0);
+  const totalVuelveSi = filas.reduce((acc,f) => acc + f.vuelveSi, 0);
+  const totalVuelveNo = filas.reduce((acc,f) => acc + f.vuelveNo, 0);
+  const totalSiCuadra = filas.filter(f => f.cuadraEstado === "SI CUADRA").length;
+  const totalNoCuadraMeses = filas.filter(f => f.cuadraEstado === "NO CUADRA").length;
+  const montosCuadraturaValidos = filas.filter(f => f.montoCuadratura !== null).map(f => f.montoCuadratura);
+  const totalMontoCuadratura = montosCuadraturaValidos.reduce((acc,v) => acc + v, 0);
+  const hayDatosAutorizacion = filas.some(f => f.noAutorizadas !== null && f.noAutorizadas !== undefined);
+  const mesTotal = currentMes === "ALL" ? "ALL" : currentMes;
+  const totalAuthHtml = hayDatosAutorizacion && totalNoAutorizadas > 0
+    ? `<button type="button" class="metric-detail-btn no-auth-link total-link" data-mes="${mesTotal}" data-filtro="NO_AUTH" aria-label="Ver el total de casos no autorizados del período">${fmtNum(totalNoAutorizadas)}</button>`
+    : (hayDatosAutorizacion ? fmtNum(totalNoAutorizadas) : "—");
+  const totalRecepcionHtml = totalNoRecepcionadas > 0
+    ? `<button type="button" class="metric-detail-btn no-reception-link total-link" data-mes="${mesTotal}" data-filtro="NO_RECEPCION" aria-label="Ver el total de casos no recepcionados del período">${fmtNum(totalNoRecepcionadas)}</button>`
+    : fmtNum(totalNoRecepcionadas);
+  const totalVuelveSiHtml = totalVuelveSi > 0
+    ? `<button type="button" class="metric-detail-btn total-link vuelve-si-link" data-mes="${mesTotal}" data-filtro="VUELVE_SI" aria-label="Ver el total de casos donde sí vuelve mercadería del período">${fmtNum(totalVuelveSi)}</button>`
+    : fmtNum(totalVuelveSi);
+  const totalVuelveNoHtml = totalVuelveNo > 0
+    ? `<button type="button" class="metric-detail-btn total-link vuelve-no-link" data-mes="${mesTotal}" data-filtro="VUELVE_NO" aria-label="Ver el total de casos donde no vuelve mercadería del período">${fmtNum(totalVuelveNo)}</button>`
+    : fmtNum(totalVuelveNo);
+  const resumenCuadraHtml = (totalSiCuadra + totalNoCuadraMeses)
+    ? `<span class="cuadra-si">Sí: ${fmtNum(totalSiCuadra)}</span> <span style="color:#64686f;">/</span> <span class="cuadra-no">No: ${fmtNum(totalNoCuadraMeses)}</span>`
+    : '<span class="empty-cell">—</span>';
+  const totalMontoCuadraHtml = montosCuadraturaValidos.length
+    ? `<span class="${totalMontoCuadratura < 0 ? "cuadra-monto-neg" : (totalMontoCuadratura > 0 ? "cuadra-monto-pos" : "")}">${fmtMoney(totalMontoCuadratura)}</span>`
+    : '<span class="empty-cell">—</span>';
+  tfoot.innerHTML = `<tr>
+    <td>Total del período</td>
+    <td>${totalAuthHtml}</td>
+    <td>${totalRecepcionHtml}</td>
+    <td class="vuelve-si-total">${totalVuelveSiHtml}</td>
+    <td class="vuelve-no-total">${totalVuelveNoHtml}</td>
+    <td>${resumenCuadraHtml}</td>
+    <td>${totalMontoCuadraHtml}</td>
+  </tr>`;
+
+  [...tbody.querySelectorAll(".metric-detail-btn"), ...tfoot.querySelectorAll(".metric-detail-btn")].forEach(btn => {
+    btn.addEventListener("click", () => abrirDetalleDesdeResumen(nombre, btn.dataset.mes, btn.dataset.filtro));
+  });
+}
+
+function renderMotivosChofer(nombre){
+  const tbody = document.getElementById("ficha-motivos-tbody");
+  const tfoot = document.getElementById("ficha-motivos-tfoot");
+  const periodo = document.getElementById("ficha-motivos-periodo");
+  if (!tbody || !tfoot) return;
+
+  const meses = mesesActivos(currentMes);
+  const filas = (DATA.detalle || []).filter(f =>
+    f.chofer === nombre
+    && meses.includes(f.mes)
+    && !f.autorizada
+    && coincideFiltrosGlobales(f)
+  );
+  const desglose = construirDesglose(filas, "motivo");
+  if (periodo) periodo.textContent = rangoLabel(currentMes);
+
+  if (!desglose.length){
+    tbody.innerHTML = '<tr><td colspan="6" class="driver-reasons-empty">Sin casos no autorizados para los filtros seleccionados</td></tr>';
+    tfoot.innerHTML = "";
+    return;
+  }
+
+  // Mantiene las métricas agrupadas por motivo y agrega, en la misma fila,
+  // las observaciones asociadas a ese motivo. Si hay más de una observación,
+  // se muestran todas con su cantidad de casos.
+  tbody.innerHTML = desglose.map(r => {
+    const filasMotivo = filas.filter(f => normalizarDimension(f.motivo, "SIN MOTIVO") === r.nombre);
+    const observaciones = new Map();
+    filasMotivo.forEach(f => {
+      const obs = normalizarDimension(f.observacion, "SIN OBSERVACION");
+      observaciones.set(obs, (observaciones.get(obs) || 0) + 1);
+    });
+    const observacionesHtml = [...observaciones.entries()]
+      .sort((a,b) => b[1] - a[1] || a[0].localeCompare(b[0], "es"))
+      .map(([obs, casos]) => `<span class="reason-observation-chip">${escapeHtml(obs)}<span class="obs-count">${fmtNum(casos)}</span></span>`)
+      .join("");
+
+    return `
+    <tr>
+      <td><span class="reason-name">${escapeHtml(r.nombre)}</span></td>
+      <td><div class="reason-observation-list">${observacionesHtml || '<span class="empty-cell">—</span>'}</div></td>
+      <td class="reason-count">${fmtNum(r.casos)}</td>
+      <td>${fmtPct(r.pctCasos)}</td>
+      <td class="reason-money">${fmtMoney(r.monto)}</td>
+      <td>${fmtPct(r.pctMonto)}</td>
+    </tr>`;
+  }).join("");
+
+  const totalCasos = filas.length;
+  const totalMonto = filas.reduce((acc,f) => acc + (f.monto || 0), 0);
+  tfoot.innerHTML = `
+    <tr>
+      <td>Total del período</td>
+      <td>Todas las observaciones</td>
+      <td>${fmtNum(totalCasos)}</td>
+      <td>100,0%</td>
+      <td>${fmtMoney(totalMonto)}</td>
+      <td>${totalMonto > 0 ? "100,0%" : "0,0%"}</td>
+    </tr>`;
+}
+
+function renderObservacionesChofer(nombre){
+  const tbody = document.getElementById("ficha-observaciones-tbody");
+  const tfoot = document.getElementById("ficha-observaciones-tfoot");
+  const periodo = document.getElementById("ficha-observaciones-periodo");
+  if (!tbody || !tfoot) return;
+
+  const meses = mesesActivos(currentMes);
+  const filas = (DATA.detalle || []).filter(f =>
+    f.chofer === nombre
+    && meses.includes(f.mes)
+    && !f.autorizada
+    && coincideFiltrosGlobales(f)
+  );
+  const desglose = construirDesglose(filas, "observacion");
+  if (periodo) periodo.textContent = rangoLabel(currentMes);
+
+  if (!desglose.length){
+    tbody.innerHTML = '<tr><td colspan="5" class="driver-reasons-empty">Sin observaciones para casos no autorizados con los filtros seleccionados</td></tr>';
+    tfoot.innerHTML = "";
+    return;
+  }
+
+  tbody.innerHTML = desglose.map(r => `
+    <tr>
+      <td><span class="observation-name">${escapeHtml(r.nombre)}</span></td>
+      <td class="reason-count">${fmtNum(r.casos)}</td>
+      <td>${fmtPct(r.pctCasos)}</td>
+      <td class="reason-money">${fmtMoney(r.monto)}</td>
+      <td>${fmtPct(r.pctMonto)}</td>
+    </tr>`).join("");
+
+  const totalCasos = filas.length;
+  const totalMonto = filas.reduce((acc,f) => acc + (f.monto || 0), 0);
+  tfoot.innerHTML = `
+    <tr>
+      <td>Total del período</td>
+      <td>${fmtNum(totalCasos)}</td>
+      <td>100,0%</td>
+      <td>${fmtMoney(totalMonto)}</td>
+      <td>${totalMonto > 0 ? "100,0%" : "0,0%"}</td>
+    </tr>`;
+}
+
+function renderVuelveMercaderiaChofer(nombre){
+  const tbody = document.getElementById("ficha-vuelve-tbody");
+  const tfoot = document.getElementById("ficha-vuelve-tfoot");
+  const periodo = document.getElementById("ficha-vuelve-periodo");
+  if (!tbody || !tfoot) return;
+
+  const meses = mesesActivos(currentMes);
+  const filas = (DATA.detalle || []).filter(f =>
+    f.chofer === nombre
+    && meses.includes(f.mes)
+    && !f.autorizada
+    && coincideFiltrosGlobales(f)
+  );
+  const desglose = construirDesglose(filas, "vuelveMercaderia");
+  if (periodo) periodo.textContent = rangoLabel(currentMes);
+
+  if (!desglose.length){
+    tbody.innerHTML = '<tr><td colspan="5" class="driver-reasons-empty">Sin datos de devolución para los filtros seleccionados</td></tr>';
+    tfoot.innerHTML = "";
+    return;
+  }
+
+  tbody.innerHTML = desglose.map(r => `
+    <tr>
+      <td><span class="vuelve-badge ${r.nombre === "SI" ? "vuelve-si" : (r.nombre === "NO" ? "vuelve-no" : "vuelve-sin")}">${escapeHtml(r.nombre)}</span></td>
+      <td class="reason-count">${fmtNum(r.casos)}</td>
+      <td>${fmtPct(r.pctCasos)}</td>
+      <td class="reason-money">${fmtMoney(r.monto)}</td>
+      <td>${fmtPct(r.pctMonto)}</td>
+    </tr>`).join("");
+
+  const totalCasos = filas.length;
+  const totalMonto = filas.reduce((acc,f) => acc + (f.monto || 0), 0);
+  tfoot.innerHTML = `
+    <tr>
+      <td>Total del período</td>
+      <td>${fmtNum(totalCasos)}</td>
+      <td>100,0%</td>
+      <td>${fmtMoney(totalMonto)}</td>
+      <td>${totalMonto > 0 ? "100,0%" : "0,0%"}</td>
+    </tr>`;
+}
+
+function renderCuadraturaChofer(nombre){
+  const tbody = document.getElementById("ficha-cuadratura-tbody");
+  const tfoot = document.getElementById("ficha-cuadratura-tfoot");
+  const periodo = document.getElementById("ficha-cuadratura-periodo");
+  if (!tbody || !tfoot) return;
+  const meses = mesesActivos(currentMes);
+  if (periodo) periodo.textContent = rangoLabel(currentMes);
+  const noCuadra = (DATA.nocuadra && DATA.nocuadra[nombre]) || {};
+  const montos = (DATA.cuadratura && DATA.cuadratura[nombre]) || {};
+  const filas = meses.map(m => ({ mes:m, noCuadra:noCuadra[m] ?? null, monto:montos[m] ?? null }));
+  const tieneDatos = filas.some(f => f.noCuadra !== null || f.monto !== null);
+  if (!tieneDatos){
+    tbody.innerHTML = '<tr><td colspan="4" class="driver-reasons-empty">Sin datos de cuadratura para el período seleccionado</td></tr>';
+    tfoot.innerHTML = "";
+    return;
+  }
+  tbody.innerHTML = filas.map(f => {
+    const estado = f.noCuadra === null ? "—" : (f.noCuadra > 0 ? "NO CUADRA" : "SI CUADRA");
+    const estadoClass = f.noCuadra === null ? "" : (f.noCuadra > 0 ? "cuadra-no" : "cuadra-si");
+    const montoClass = f.monto === null ? "" : (f.monto < 0 ? "cuadra-monto-neg" : (f.monto > 0 ? "cuadra-monto-pos" : ""));
+    return `<tr><td>${capitalizar(f.mes)}</td><td><span class="${estadoClass}">${estado}</span></td><td>${f.noCuadra === null ? "—" : fmtNum(f.noCuadra)}</td><td class="${montoClass}">${f.monto === null ? "—" : fmtMoney(f.monto)}</td></tr>`;
+  }).join("");
+  const totalNoCuadra = filas.reduce((acc,f) => acc + (f.noCuadra || 0), 0);
+  const montosValidos = filas.filter(f => f.monto !== null);
+  const totalMonto = montosValidos.reduce((acc,f) => acc + f.monto, 0);
+  tfoot.innerHTML = `<tr><td>Total del período</td><td>—</td><td>${fmtNum(totalNoCuadra)}</td><td class="${totalMonto < 0 ? "cuadra-monto-neg" : (totalMonto > 0 ? "cuadra-monto-pos" : "")}">${montosValidos.length ? fmtMoney(totalMonto) : "—"}</td></tr>`;
+}
+
+function renderChoferCharts(nombre){
+  renderNoAutorizadasTable(nombre);
+  renderMotivosChofer(nombre);
+  renderObservacionesChofer(nombre);
+  renderVuelveMercaderiaChofer(nombre);
+  renderCuadraturaChofer(nombre);
+  ["autorizacion","nulas","rebajes","cuadratura"].forEach(key => buildLineChart("chart-"+key, nombre, key));
+}
+
+function renderKPIs(nombre){
+  const meses = mesesActivos(currentMes);
+  const nombres = Object.keys(DATA.checklist).filter(n => esActivo(n));
+  const row = document.getElementById("kpi-row");
+
+  let html = "";
+  COMPONENTES.forEach(comp => {
+    const total = totalComponente(comp.key, nombre, meses);
+    const val = total === null ? "—" : (comp.money ? fmtMoney(total) : fmtNum(total));
+
+    const todos = nombres
+      .map(n => ({ n, v: totalComponente(comp.key, n, meses) }))
+      .filter(r => valorVisibleComponente(comp, r.v))
+      .sort((a,b) => compararComponente(comp, a, b));
+    const sumaFlota = comp.signed
+      ? todos.reduce((acc,r)=>acc+Math.abs(r.v),0)
+      : todos.reduce((acc,r)=>acc+r.v,0);
+
+    let footHtml = '<span style="color:#64686f;">Sin registros</span>';
+    if (!esActivo(nombre)){
+      footHtml = '<span style="color:#f0555a;">Chofer inactivo — fuera del ranking</span>';
+    } else if (total !== null && valorVisibleComponente(comp, total) && sumaFlota > 0){
+      const pctBase = comp.signed ? Math.abs(total) : total;
+      const pct = ((pctBase/sumaFlota)*100).toFixed(1);
+      const puesto = todos.findIndex(r => r.n === nombre) + 1;
+      const pctLabel = comp.signed ? "% de desviación abs." : "% del total";
+      footHtml = `<span style="color:${comp.color};">${pct} ${pctLabel}</span><span class="kpi-foot-pos" style="color:${comp.color};">${puesto}° de ${todos.length}</span>`;
+    } else if (total === 0){
+      footHtml = '<span style="color:#64686f;">0% del total</span>';
+    }
+
+    let extraHtml = "";
+    if (comp.key === "premios" && total !== null && total > 0){
+      const mesesGanados = meses.filter(m => DATA.premios[nombre] && DATA.premios[nombre][m]);
+      const detalle = mesesGanados.map(m => {
+        const p = DATA.premios[nombre][m];
+        return capitalizar(m) + " (" + p.label + ")";
+      }).join(" · ");
+      extraHtml = `<div class="kpi-extra">${detalle}</div>`;
+    }
+
+    let detailBtnHtml = "";
+    if ((comp.key === "nulas" || comp.key === "rebajes") && total !== null && total > 0){
+      detailBtnHtml = `<button class="kpi-detail-btn" data-nombre="${nombre}" data-tipo="${comp.key}">Ver detalle de facturas</button>`;
+    }
+
+    html += `<div class="kpi-box">
+      <div class="kpi-label">${comp.label}</div>
+      <div class="kpi-value">${val}</div>
+      <div class="kpi-foot">${footHtml}</div>
+      ${extraHtml}
+      ${detailBtnHtml}
+    </div>`;
+  });
+
+  // KPI adicional: devolución de mercadería dentro de los casos no autorizados.
+  // Respeta exactamente los filtros globales que originaron la ficha.
+  const detalleNoAutChofer = (DATA.detalle || []).filter(f =>
+    f.chofer === nombre
+    && meses.includes(f.mes)
+    && !f.autorizada
+    && coincideFiltrosGlobales(f)
+  );
+  const vuelveSi = detalleNoAutChofer.filter(f => normalizarDimension(f.vuelveMercaderia, "SIN DATO") === "SI");
+  const vuelveCasos = vuelveSi.length;
+  const baseVuelve = detalleNoAutChofer.length;
+  const vuelvePct = baseVuelve ? (vuelveCasos / baseVuelve) * 100 : 0;
+  const vuelveMonto = vuelveSi.reduce((acc,f) => acc + (f.monto || 0), 0);
+  const fmtPctKpi = n => n.toLocaleString("es-CL", { minimumFractionDigits:1, maximumFractionDigits:1 }) + "%";
+  html += `<div class="kpi-box">
+    <div class="kpi-label">Vuelve mercadería</div>
+    <div class="kpi-value">${fmtNum(vuelveCasos)}</div>
+    <div class="kpi-foot"><span style="color:#7fa8e0;">${fmtPctKpi(vuelvePct)} de no autorizadas</span></div>
+    <div class="kpi-extra">Monto asociado: <strong style="color:#7fa8e0;">${fmtMoney(vuelveMonto)}</strong> · ${vuelveCasos} de ${baseVuelve} casos</div>
+    ${vuelveCasos > 0 ? `<button class="kpi-detail-btn kpi-vuelve-btn" data-nombre="${nombre}">Ver detalle de facturas</button>` : ""}
+  </div>`;
+
+  row.innerHTML = html;
+
+  row.querySelectorAll(".kpi-detail-btn:not(.kpi-vuelve-btn)").forEach(btn => {
+    btn.addEventListener("click", () => abrirDetalleFacturas(btn.dataset.nombre, btn.dataset.tipo));
+  });
+  row.querySelectorAll(".kpi-vuelve-btn").forEach(btn => {
+    btn.addEventListener("click", () => abrirDetalleFacturas(btn.dataset.nombre, "ALL", {
+      mes: currentMes,
+      auth: "NO",
+      motivo: [...currentMotivos],
+      observacion: [...currentObservaciones],
+      vuelve: ["SI"],
+      cadena: [...currentCadenas]
+    }));
+  });
+}
+
+function setupMonthOptions(){
+  const sel = document.getElementById("mes-global");
+  const opts = `<option value="LAST3">Últimos 3 meses</option>` +
+    MONTHS.map(m => `<option value="${m}">${capitalizar(m)}</option>`).join("");
+  sel.insertAdjacentHTML("beforeend", opts);
+  sel.value = "LAST3";
+  currentMes = "LAST3";
+}
+
+function setupEvoFilters(){
+  const opts = MONTHS.map(m => `<option value="${m}">${capitalizar(m)}</option>`).join("");
+  document.querySelectorAll(".evo-mes-filter").forEach(sel => {
+    sel.insertAdjacentHTML("beforeend", opts);
+    sel.addEventListener("change", (e) => {
+      const compKey = sel.dataset.comp;
+      const val = e.target.value;
+      evoMesRango[compKey] = val === "ALL" ? MONTHS : [val];
+
+      const comp = COMPONENTES.find(c => c.key === compKey);
+      const meses = mesesActivos(currentMes);
+      const nombres = Object.keys(DATA.checklist).filter(n => esActivo(n)).sort();
+      const rowsDesc = nombres
+        .map(n => ({ n, v: totalComponente(comp.key, n, meses) }))
+        .filter(r => valorVisibleComponente(comp, r.v))
+        .sort((a,b) => compararComponente(comp, a, b));
+      const top4Nombres = rowsDesc.slice(0,4).map(r => r.n);
+
+      if (compKey === "premios"){
+        renderPremiosGrid(top4Nombres);
+      } else {
+        renderEvoChart(comp, top4Nombres);
+      }
+    });
+  });
+}
+
+
+function normalizarSeleccionMultiple(valor, fallbackSet = new Set()){
+  if (valor === undefined || valor === null) return [...fallbackSet];
+  if (valor === "ALL") return [...fallbackSet];
+  if (valor instanceof Set) return [...valor];
+  if (Array.isArray(valor)) return valor.filter(Boolean);
+  return valor ? [valor] : [];
+}
+function resumenSeleccionMultiple(valores, todosLabel, totalOpciones = null){
+  if (totalOpciones !== null && valores.length === totalOpciones) return todosLabel;
+  if (!valores.length) return "Ninguno seleccionado";
+  if (valores.length === 1) return valores[0];
+  return valores.length + " de " + (totalOpciones ?? valores.length) + " aplicados";
+}
+function getMultiSelectValues(rootId){
+  const root = document.getElementById(rootId);
+  return root && root._selected ? [...root._selected] : [];
+}
+function setMultiSelectValues(rootId, valores, disparar = false){
+  const root = document.getElementById(rootId);
+  if (!root || !root._selected) return;
+  const permitidos = new Set(root._values || []);
+  root._selected = new Set((valores || []).filter(v => permitidos.has(v)));
+  root._updateLabel();
+  if (disparar && root._onChange) root._onChange([...root._selected]);
+}
+function cerrarMultiSelects(excepto = null){
+  document.querySelectorAll(".multi-select.open").forEach(root => {
+    if (root !== excepto){
+      root.classList.remove("open");
+      root.querySelector(".multi-select-toggle")?.setAttribute("aria-expanded","false");
+    }
+  });
+}
+function crearMultiSelect(rootId, valores, placeholder, onChange){
+  const root = document.getElementById(rootId);
+  if (!root) return;
+  root._values = [...valores];
+  // Todos comienzan aplicados. Desmarcar una opción la excluye del resultado.
+  root._selected = new Set(valores);
+  root._onChange = onChange;
+  const toggle = root.querySelector(".multi-select-toggle");
+  const label = root.querySelector(".multi-select-label");
+  const options = root.querySelector(".multi-select-options");
+  const allBtn = root.querySelector('[data-action="all"]');
+  const clearBtn = root.querySelector('[data-action="clear"]');
+
+  options.innerHTML = valores.length
+    ? valores.map((v,i) => `<label class="multi-select-option"><input type="checkbox" value="${escapeHtml(v)}"><span>${escapeHtml(v)}</span></label>`).join("")
+    : '<div class="multi-select-empty">Sin opciones disponibles</div>';
+
+  root._updateLabel = () => {
+    const seleccionados = [...root._selected];
+    label.textContent = resumenSeleccionMultiple(seleccionados, placeholder, root._values.length);
+    label.title = seleccionados.join(", ");
+    root.querySelectorAll('.multi-select-option input').forEach(chk => { chk.checked = root._selected.has(chk.value); });
+  };
+
+  toggle.addEventListener("click", e => {
+    e.stopPropagation();
+    const abrir = !root.classList.contains("open");
+    cerrarMultiSelects(root);
+    root.classList.toggle("open", abrir);
+    toggle.setAttribute("aria-expanded", abrir ? "true" : "false");
+  });
+  root.querySelector(".multi-select-menu").addEventListener("click", e => e.stopPropagation());
+  options.addEventListener("change", e => {
+    const chk = e.target.closest('input[type="checkbox"]');
+    if (!chk) return;
+    if (chk.checked) root._selected.add(chk.value); else root._selected.delete(chk.value);
+    root._updateLabel();
+    if (root._onChange) root._onChange([...root._selected]);
+  });
+  allBtn.addEventListener("click", () => {
+    root._selected = new Set(root._values);
+    root._updateLabel();
+    if (root._onChange) root._onChange([...root._selected]);
+  });
+  clearBtn.addEventListener("click", () => {
+    root._selected.clear();
+    root._updateLabel();
+    if (root._onChange) root._onChange([]);
+  });
+  root._updateLabel();
+}
+function escapeHtml(valor){
+  return String(valor).replace(/[&<>'"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","'":"&#39;",'"':"&quot;"}[c]));
+}
+function valorDimensionFila(f, dimension){
+  if (dimension === "tipo") return f.tipo === "nulas" ? "TOTAL NULA" : "REBAJE PARCIAL";
+  if (dimension === "motivo") return normalizarDimension(f.motivo, "SIN MOTIVO");
+  if (dimension === "observacion") return normalizarDimension(f.observacion, "SIN OBSERVACION");
+  if (dimension === "vuelve") return normalizarDimension(f.vuelveMercaderia, "SIN DATO");
+  if (dimension === "cadena") return normalizarDimension(f.cadena, "SIN CADENA");
+  return "";
+}
+function actualizarOpcionesMultiSelect(rootId, valores, seleccionadosDeseados = null){
+  const root = document.getElementById(rootId);
+  if (!root) return;
+  const nuevosValores = [...valores];
+  root._values = nuevosValores;
+  const options = root.querySelector('.multi-select-options');
+  options.innerHTML = nuevosValores.length
+    ? nuevosValores.map(v => `<label class="multi-select-option"><input type="checkbox" value="${escapeHtml(v)}"><span>${escapeHtml(v)}</span></label>`).join("")
+    : '<div class="multi-select-empty">Sin opciones disponibles</div>';
+
+  const candidatos = seleccionadosDeseados instanceof Set
+    ? [...seleccionadosDeseados]
+    : Array.isArray(seleccionadosDeseados)
+      ? [...seleccionadosDeseados]
+      : [...(root._selected || [])];
+  // Conserva únicamente selecciones que siguen siendo válidas. Las opciones
+  // que dejan de existir por un filtro superior desaparecen del menú; no se
+  // marcan otras casillas automáticamente.
+  const seleccionados = candidatos.filter(v => nuevosValores.includes(v));
+  root._selected = new Set(seleccionados);
+  root._updateLabel();
+}
+function filasParaOpcionesGlobalesJerarquicas(dimension){
+  const mesesPermitidos = new Set(mesesActivos(currentMes));
+  // Los filtros superiores solo ofrecen valores que realmente tienen casos
+  // NO AUTORIZADOS en el período visible del módulo.
+  let filas = (DATA.detalle || []).filter(f => mesesPermitidos.has(f.mes) && !f.autorizada);
+
+  if (dimension === "tipo") return filas;
+
+  // Jerarquía estricta: si un nivel superior queda sin selección, los niveles
+  // inferiores quedan sin opciones en vez de repoblarse o marcarse solos.
+  if (!currentTipos.size) return [];
+  filas = filas.filter(f => currentTipos.has(valorDimensionFila(f, "tipo")));
+  if (dimension === "motivo") return filas;
+
+  if (!currentMotivos.size) return [];
+  filas = filas.filter(f => currentMotivos.has(valorDimensionFila(f, "motivo")));
+  if (dimension === "observacion") return filas;
+
+  if (!currentObservaciones.size) return [];
+  filas = filas.filter(f => currentObservaciones.has(valorDimensionFila(f, "observacion")));
+  if (dimension === "vuelve") return filas;
+
+  if (!currentVuelveMercaderia.size) return [];
+  filas = filas.filter(f => currentVuelveMercaderia.has(valorDimensionFila(f, "vuelve")));
+  if (dimension === "cadena") return filas;
+
+  if (!currentCadenas.size) return [];
+  filas = filas.filter(f => currentCadenas.has(valorDimensionFila(f, "cadena")));
+  return filas;
+}
+function valoresDisponiblesGlobales(dimension){
+  const filas = filasParaOpcionesGlobalesJerarquicas(dimension);
+  const valores = [...new Set(filas.map(f => valorDimensionFila(f, dimension)))];
+  if (dimension === "tipo"){
+    const orden = ["TOTAL NULA", "REBAJE PARCIAL"];
+    return orden.filter(v => valores.includes(v));
+  }
+  if (dimension === "vuelve"){
+    const orden = ["SI", "NO", "SIN DATO"];
+    const conocidos = orden.filter(v => valores.includes(v));
+    const otros = valores.filter(v => !orden.includes(v)).sort((a,b) => a.localeCompare(b,"es"));
+    return [...conocidos, ...otros];
+  }
+  return valores.sort((a,b) => a.localeCompare(b, "es"));
+}
+function aplicarOpcionesJerarquicas(rootId, valores, seleccion = "todos"){
+  let seleccionados;
+  if (seleccion === "todos"){
+    seleccionados = [...valores];
+  } else {
+    const previos = seleccion instanceof Set ? [...seleccion] : Array.isArray(seleccion) ? seleccion : [];
+    seleccionados = previos.filter(v => valores.includes(v));
+    // Si el filtro padre cambió y la selección anterior ya no existe,
+    // usamos todas las opciones válidas para no dejar un filtro oculto en cero.
+    if (!seleccionados.length && previos.length && valores.length){
+      seleccionados = [...valores];
+    }
+  }
+  actualizarOpcionesMultiSelect(rootId, valores, seleccionados);
+  return new Set(getMultiSelectValues(rootId));
+}
+
+function actualizarJerarquiaDesde(nivel){
+  // PERÍODO -> TIPO -> MOTIVO -> OBSERVACIÓN -> VUELVE MERCADERÍA -> CADENA
+  // Cada vez que cambia un nivel, los niveles inferiores se reconstruyen
+  // con únicamente valores que sí tienen datos y quedan todos aplicados.
+  if (nivel === "periodo"){
+    const disponiblesTipos = valoresDisponiblesGlobales("tipo");
+    currentTipos = aplicarOpcionesJerarquicas("tipo-global", disponiblesTipos, currentTipos);
+  }
+
+  if (nivel === "periodo" || nivel === "tipo"){
+    const disponiblesMotivos = valoresDisponiblesGlobales("motivo");
+    currentMotivos = aplicarOpcionesJerarquicas("motivo-global", disponiblesMotivos, "todos");
+  }
+
+  if (nivel === "periodo" || nivel === "tipo" || nivel === "motivo"){
+    const disponiblesObservaciones = valoresDisponiblesGlobales("observacion");
+    currentObservaciones = aplicarOpcionesJerarquicas("observacion-global", disponiblesObservaciones, "todos");
+  }
+
+  if (nivel === "periodo" || nivel === "tipo" || nivel === "motivo" || nivel === "observacion"){
+    const disponiblesVuelve = valoresDisponiblesGlobales("vuelve");
+    currentVuelveMercaderia = aplicarOpcionesJerarquicas("vuelve-global", disponiblesVuelve, "todos");
+  }
+
+  if (nivel === "periodo" || nivel === "tipo" || nivel === "motivo" || nivel === "observacion" || nivel === "vuelve"){
+    const disponiblesCadenas = valoresDisponiblesGlobales("cadena");
+    currentCadenas = aplicarOpcionesJerarquicas("cadena-global", disponiblesCadenas, "todos");
+  }
+}
+
+document.addEventListener("click", () => cerrarMultiSelects());
+
+function setupDimensionFilters(){
+  const tipos = ["TOTAL NULA", "REBAJE PARCIAL"];
+  const motivos = [...new Set((DATA.detalle || []).map(f => normalizarDimension(f.motivo,"SIN MOTIVO")))].sort((a,b)=>a.localeCompare(b,"es"));
+  const observaciones = [...new Set((DATA.detalle || []).map(f => normalizarDimension(f.observacion,"SIN OBSERVACION")))].sort((a,b)=>a.localeCompare(b,"es"));
+  const vuelveMercaderia = [...new Set((DATA.detalle || []).map(f => normalizarDimension(f.vuelveMercaderia,"SIN DATO")))].sort((a,b)=>a.localeCompare(b,"es"));
+  const cadenas = [...new Set((DATA.detalle || []).map(f => normalizarDimension(f.cadena,"SIN CADENA")))].sort((a,b)=>a.localeCompare(b,"es"));
+
+  crearMultiSelect("tipo-global", tipos, "Ambos tipos", valores => {
+    currentTipos = new Set(valores);
+    actualizarJerarquiaDesde("tipo");
+    refreshAll();
+  });
+  crearMultiSelect("motivo-global", motivos, "Todos los motivos", valores => {
+    currentMotivos = new Set(valores);
+    actualizarJerarquiaDesde("motivo");
+    refreshAll();
+  });
+  crearMultiSelect("observacion-global", observaciones, "Todas las observaciones", valores => {
+    currentObservaciones = new Set(valores);
+    actualizarJerarquiaDesde("observacion");
+    refreshAll();
+  });
+  crearMultiSelect("vuelve-global", vuelveMercaderia, "Todos", valores => {
+    currentVuelveMercaderia = new Set(valores);
+    actualizarJerarquiaDesde("vuelve");
+    refreshAll();
+  });
+  crearMultiSelect("cadena-global", cadenas, "Todas las cadenas", valores => {
+    currentCadenas = new Set(valores);
+    refreshAll();
+  });
+  crearMultiSelect("detalle-motivo-filter", motivos, "Todos", () => renderDetalleFacturas());
+  crearMultiSelect("detalle-observacion-filter", observaciones, "Todas", () => renderDetalleFacturas());
+  crearMultiSelect("detalle-vuelve-filter", vuelveMercaderia, "Todos", () => renderDetalleFacturas());
+  crearMultiSelect("detalle-cadena-filter", cadenas, "Todas", () => renderDetalleFacturas());
+
+  // Estado inicial: todas las opciones están incluidas.
+  currentTipos = new Set(tipos);
+  currentMotivos = new Set(motivos);
+  currentObservaciones = new Set(observaciones);
+  currentVuelveMercaderia = new Set(vuelveMercaderia);
+  currentCadenas = new Set(cadenas);
+
+  // Aplica la jerarquía desde el período predeterminado (Últimos 3 meses)
+  // para que desde el primer render solo aparezcan opciones con datos reales.
+  actualizarJerarquiaDesde("periodo");
+
+  document.getElementById("clear-dimension-filters").addEventListener("click", () => {
+    currentTipos = new Set(tipos);
+    currentMotivos = new Set(motivos);
+    currentObservaciones = new Set(observaciones);
+    currentVuelveMercaderia = new Set(vuelveMercaderia);
+    currentCadenas = new Set(cadenas);
+    actualizarJerarquiaDesde("periodo");
+    refreshAll();
+  });
+}
+
+function refreshAll(){
+  renderMainAnalytics();
+  renderAllComponents();
+  const overlay = document.getElementById("modal-overlay");
+  if (overlay.classList.contains("open")){
+    const nombre = document.getElementById("modal-nombre").textContent;
+    renderKPIs(nombre);
+    renderChoferCharts(nombre);
+  }
+}
+
+async function init(){
+  const statusEl = document.getElementById("status");
+  try{
+    const [checklist, autorizacion, nulas, rebajes, premios, estado, detalle, nocuadra, cuadratura] = await Promise.all([
+      fetchDataset(SOURCES.checklist),
+      fetchDataset(SOURCES.autorizacion),
+      fetchDataset(SOURCES.nulas),
+      fetchDataset(SOURCES.rebajes),
+      fetchPremios(SOURCES.premios),
+      fetchEstado(SOURCES.estado),
+      fetchDetalle(SOURCES.detalle),
+      fetchNoCuadra(SOURCES.noCuadra),
+      fetchDataset(SOURCES.cuadratura)
+    ]);
+    DATA = { checklist, autorizacion, nulas, rebajes, premios, estado, detalle, nocuadra, cuadratura };
+    MONTHS = mesesConDatos(checklist);
+
+    const nombres = Object.keys(checklist).sort();
+
+    const container = document.getElementById("componentes-container");
+    container.innerHTML = COMPONENTES.map(buildComponentSectionHTML).join("");
+
+    renderJumpNav();
+    setupMonthOptions();
+    setupEvoFilters();
+    setupDimensionFilters();
+    actualizarJerarquiaDesde("periodo");
+
+    document.getElementById("mes-global").addEventListener("change", (e) => {
+      currentMes = e.target.value;
+      actualizarJerarquiaDesde("periodo");
+      refreshAll();
+    });
+
+    document.getElementById("modal-close").addEventListener("click", cerrarModal);
+    document.getElementById("modal-overlay").addEventListener("click", (e) => {
+      if (e.target.id === "modal-overlay") cerrarModal();
+    });
+    document.getElementById("modal-detalle-close").addEventListener("click", cerrarModalDetalle);
+    document.getElementById("modal-detalle-overlay").addEventListener("click", (e) => {
+      if (e.target.id === "modal-detalle-overlay") cerrarModalDetalle();
+    });
+    document.getElementById("detalle-mes-filter").insertAdjacentHTML("beforeend",
+      `<option value="LAST3">Últimos 3 meses</option>` + MONTHS.map(m => `<option value="${m}">${capitalizar(m)}</option>`).join(""));
+    document.getElementById("detalle-mes-filter").addEventListener("change", renderDetalleFacturas);
+    document.getElementById("detalle-auth-filter").addEventListener("change", renderDetalleFacturas);
+    document.getElementById("detalle-recepcion-filter").addEventListener("change", renderDetalleFacturas);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape"){ cerrarModalDetalle(); cerrarModal(); }
+    });
+
+    refreshAll();
+
+    statusEl.innerHTML = '<span class="status-dot"></span>Datos actualizados · ' + new Date().toLocaleString("es-CL");
+    document.getElementById("loading").style.display = "none";
+    document.getElementById("app").classList.add("ready");
+  } catch(err){
+    document.getElementById("loading").innerHTML =
+      '<p style="color:#f0555a;max-width:420px;text-align:center;">No se pudieron cargar los datos: ' + err.message + '. Verifica que los enlaces de Google Sheets sigan publicados como CSV.</p>';
+    console.error(err);
+  }
+}
+
+init();
+</script>
+</body>
+</html>

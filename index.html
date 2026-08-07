@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Menú principal · Dashboard de flota</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%235b6bff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{min-height:100vh;background:#0b0d10;color:#f5f6f7;font-family:'Inter',-apple-system,sans-serif}
+.topbar{padding:20px 32px;border-bottom:1px solid #1c1f24;background:rgba(11,13,16,.95)}
+.brand{display:flex;align-items:center;gap:11px;max-width:1320px;margin:0 auto}
+.brand-mark{width:34px;height:34px;border-radius:9px;background:#5b6bff;display:flex;align-items:center;justify-content:center;font-weight:800}
+.brand h1{font-size:16px}.brand span{display:block;color:#777c84;font-size:12px;margin-top:3px;font-weight:500}
+main{max-width:1180px;margin:0 auto;padding:76px 30px 60px}
+.hero{text-align:center;max-width:720px;margin:0 auto 46px}
+.eyebrow{display:inline-block;color:#8f99ff;background:rgba(91,107,255,.11);border:1px solid rgba(91,107,255,.25);border-radius:999px;padding:6px 11px;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;margin-bottom:17px}
+h2{font-size:38px;line-height:1.12;letter-spacing:-.035em;margin-bottom:14px}
+.hero p{color:#9a9ea5;font-size:15px;line-height:1.65}
+.modules{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.module-card{--accent:#5b6bff;display:flex;flex-direction:column;min-height:310px;padding:27px;background:#101215;border:1px solid #262a31;border-top:4px solid var(--accent);border-radius:18px;color:inherit;text-decoration:none;transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
+.module-card:hover{transform:translateY(-4px);border-color:var(--accent);box-shadow:0 18px 42px rgba(0,0,0,.3)}
+.icon{width:48px;height:48px;border-radius:13px;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent);font-size:23px;font-weight:800;margin-bottom:23px}
+.module-card h3{font-size:21px;margin-bottom:10px;letter-spacing:-.02em}.module-card p{color:#9a9ea5;font-size:13.5px;line-height:1.6;margin-bottom:22px}
+.features{display:flex;flex-wrap:wrap;gap:7px;margin-top:auto;margin-bottom:25px}.features span{font-size:10.5px;font-weight:700;color:#b8bbc0;background:#191c21;border:1px solid #2b2f36;padding:5px 8px;border-radius:999px}
+.open{display:flex;align-items:center;justify-content:space-between;color:var(--accent);font-size:13px;font-weight:800;padding-top:17px;border-top:1px solid #24272d}.arrow{font-size:18px}
+.footer{text-align:center;color:#555a62;font-size:11.5px;margin-top:40px}
+@media(max-width:900px){main{padding-top:50px}.modules{grid-template-columns:1fr}.module-card{min-height:0}.hero h2{font-size:31px}}
+@media(max-width:560px){.topbar{padding:16px}.brand span{display:none}main{padding:40px 16px}.hero{text-align:left}.hero h2{font-size:29px}.module-card{padding:23px}}
+</style>
+</head>
+<body>
+<header class="topbar"><div class="brand"><div class="brand-mark">F</div><div><h1>Dashboard de flota</h1><span>Panel de control operacional</span></div></div></header>
+<main>
+<section class="hero"><span class="eyebrow">Menú principal</span><h2>¿Qué deseas revisar?</h2><p>Cada módulo funciona de forma independiente para que puedas concentrarte solo en la información que necesitas.</p></section>
+<section class="modules">
+<a class="module-card" href="checklist.html" style="--accent:#f0a840"><div class="icon">✓</div><h3>Revisar checklist</h3><p>Analiza los checklist no enviados, su evolución mensual y el ranking por chofer.</p><div class="features"><span>Ranking</span><span>Evolución mensual</span><span>Detalle por chofer</span></div><div class="open"><span>Abrir módulo</span><span class="arrow">→</span></div></a>
+<a class="module-card" href="premios.html" style="--accent:#c98fe0"><div class="icon">★</div><h3>Premios entregados</h3><p>Consulta los premios de Cobertura y Supermercado entregados durante cada período.</p><div class="features"><span>Historial mensual</span><span>Ranking</span><span>Premios por chofer</span></div><div class="open"><span>Abrir módulo</span><span class="arrow">→</span></div></a>
+<a class="module-card" href="autorizaciones.html" style="--accent:#f0555a"><div class="icon">!</div><h3>Autorizaciones, rebajes y nulas</h3><p>Revisa casos sin autorización, montos asociados y recepción de devoluciones en bodega.</p><div class="features"><span>Autorizaciones</span><span>Rebajes</span><span>Facturas nulas</span><span>Recepción</span></div><div class="open"><span>Abrir módulo</span><span class="arrow">→</span></div></a>
+</section>
+<p class="footer">Selecciona un módulo para comenzar.</p>
+</main>
+</body>
+</html>

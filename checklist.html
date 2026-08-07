@@ -1,0 +1,1642 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Revisión de checklist · Dashboard de flota</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%235b6bff'/%3E%3C/svg%3E">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-plugin-datalabels/2.2.0/chartjs-plugin-datalabels.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: #0b0d10;
+    color: #f5f6f7;
+    font-family: 'Inter', -apple-system, sans-serif;
+    padding-bottom: 80px;
+  }
+
+  #loading {
+    position: fixed; inset: 0; background: #0b0d10;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 16px; z-index: 100;
+  }
+  #loading .spinner {
+    width: 32px; height: 32px; border-radius: 50%;
+    border: 3px solid #24272d; border-top-color: #5b6bff;
+    animation: spin 0.7s linear infinite;
+  }
+  #loading p { font-size: 14px; color: #9a9ea5; font-weight: 500; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #app { display: none; }
+  #app.ready { display: block; }
+
+  .topbar {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 18px 32px; border-bottom: 1px solid #1c1f24;
+    position: sticky; top: 0; background: rgba(11,13,16,0.94); z-index: 30;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand-mark {
+    width: 30px; height: 30px; border-radius: 8px; background: #5b6bff;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 800; font-size: 14px; color: #fff;
+  }
+  .brand h1 { font-size: 15px; font-weight: 700; }
+  .topbar-right { display: flex; align-items: center; gap: 18px; }
+  .status { font-size: 12.5px; color: #64686f; }
+  .status-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #2fbf8f; margin-right: 6px; }
+
+  .container { max-width: 1360px; margin: 0 auto; padding: 32px 32px 0; }
+
+  .jump-nav {
+    display: flex; gap: 8px; flex-wrap: wrap;
+    margin-bottom: 40px; padding-bottom: 20px; border-bottom: 1px solid #1c1f24;
+  }
+  .jump-btn {
+    background: #131519; border: 1px solid #24272d; color: #c7cace;
+    font-family: 'Inter', sans-serif; font-size: 12.5px; font-weight: 600;
+    padding: 8px 14px; border-radius: 20px; cursor: pointer; white-space: nowrap;
+  }
+  .jump-btn:hover { border-color: #5b6bff; color: #fff; }
+
+  .select-group { display: flex; align-items: center; gap: 10px; }
+  .select-label { font-size: 12px; color: #9a9ea5; font-weight: 600; white-space: nowrap; }
+  select {
+    background: #1a1d22; color: #f5f6f7; border: 1px solid #24272d;
+    border-radius: 8px; padding: 9px 12px; font-size: 13.5px; font-weight: 500;
+    font-family: 'Inter', sans-serif; cursor: pointer; min-width: 150px;
+  }
+  select:hover { border-color: #3a3e46; }
+
+  .comp-section {
+    margin-bottom: 32px;
+    scroll-margin-top: 80px;
+    background: #101215;
+    border: 1px solid #24272d;
+    border-top: 4px solid var(--comp-color, #5b6bff);
+    border-radius: 18px;
+    padding: 28px 28px 24px;
+  }
+  .comp-head {
+    display: flex; justify-content: space-between; align-items: center;
+    flex-wrap: wrap; gap: 10px; margin-bottom: 20px;
+  }
+  .comp-head-left { display: flex; align-items: center; gap: 14px; }
+  .comp-dot {
+    width: 5px; align-self: stretch; min-height: 40px; border-radius: 4px; flex-shrink: 0;
+    background: var(--comp-color, #5b6bff);
+  }
+  .comp-title { font-size: 23px; font-weight: 800; letter-spacing: -0.01em; color: var(--comp-color, #f5f6f7); }
+  .comp-sub { font-size: 13px; color: #9a9ea5; margin-top: 3px; }
+
+  .podium-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+  .podium-hint { grid-column: 1 / -1; font-size: 12px; color: #64686f; margin-bottom: 2px; }
+  .podium-card {
+    background: #131519; border: 1px solid #24272d; border-radius: 14px;
+    padding: 18px 20px; position: relative; cursor: pointer;
+  }
+  .podium-card:hover { border-color: #5b6bff; }
+  .podium-rank {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 22px; height: 22px; border-radius: 50%;
+    font-size: 11px; font-weight: 800; margin-bottom: 10px;
+  }
+  .podium-name { font-size: 16px; font-weight: 700; margin-bottom: 6px; line-height: 1.25; }
+  .podium-value { font-size: 20px; font-weight: 700; }
+
+  .chart-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+  .panel {
+    background: #131519; border: 1px solid #24272d; border-radius: 14px; padding: 18px 20px;
+  }
+  .panel-title { font-size: 13px; font-weight: 600; color: #c7cace; margin-bottom: 12px; }
+  .panel-toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 10px; flex-wrap: wrap; }
+  .evo-mes-filter {
+    background: #1a1d22; color: #c7cace; border: 1px solid #24272d;
+    border-radius: 7px; padding: 5px 8px; font-size: 11.5px; font-weight: 500;
+    font-family: 'Inter', sans-serif; cursor: pointer; min-width: auto;
+  }
+  .evo-mes-filter:hover { border-color: #3a3e46; }
+  .chart-box { position: relative; height: 280px; }
+  .chart-loading {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12.5px; color: #64686f; font-weight: 500;
+    background: #131519; border-radius: 8px;
+    z-index: 5; transition: opacity 0.15s;
+  }
+  .chart-loading.hidden { display: none; }
+
+  .table-panel {
+    background: #131519; border: 1px solid #24272d; border-radius: 14px;
+    padding: 18px 20px; overflow-x: auto;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; min-width: 640px; }
+  thead th {
+    text-align: right; font-weight: 600; color: #64686f; text-transform: uppercase;
+    font-size: 10px; letter-spacing: 0.04em; padding: 0 8px 10px; border-bottom: 1px solid #24272d;
+    white-space: nowrap;
+  }
+  thead th:first-child, thead th:nth-child(2) { text-align: left; }
+  tbody td { padding: 9px 8px; border-bottom: 1px solid #1c1f24; white-space: nowrap; }
+  tbody tr:hover { background: #1a1d22; }
+  tbody td:first-child { font-weight: 600; color: #64686f; width: 24px; }
+  tbody td:nth-child(2) { font-weight: 500; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  td.total-col { font-weight: 700; color: #f5f6f7; }
+  .empty-cell { color: #3a3e46; }
+  .row-inactivo td { color: #64686f; }
+  .row-inactivo td:nth-child(2) { color: #9a9ea5; }
+  .badge-inactivo {
+    display: inline-block; font-size: 9.5px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.04em; color: #f0555a; background: rgba(240,85,90,0.12);
+    padding: 2px 7px; border-radius: 10px; margin-left: 8px; vertical-align: middle;
+  }
+  .inactivos-separator td {
+    font-size: 10.5px; color: #64686f; text-transform: uppercase; letter-spacing: 0.05em;
+    font-weight: 600; padding-top: 16px; padding-bottom: 8px; border-bottom: 1px solid #24272d;
+  }
+
+  .kpi-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 16px; }
+  .kpi-box { background: #131519; border: 1px solid #24272d; border-radius: 14px; padding: 18px 20px; }
+  .kpi-label { font-size: 12px; color: #9a9ea5; font-weight: 500; margin-bottom: 10px; }
+  .kpi-value { font-size: 26px; font-weight: 700; margin-bottom: 10px; }
+  .kpi-foot { font-size: 12px; font-weight: 600; }
+  .kpi-foot-pos { background: #1a1d22; padding: 2px 7px; border-radius: 12px; font-size: 10.5px; margin-left: 4px; }
+  .kpi-extra { font-size: 11px; color: #9a9ea5; margin-top: 8px; padding-top: 8px; border-top: 1px solid #1c1f24; line-height: 1.5; }
+  .kpi-detail-btn {
+    display: block; width: 100%; margin-top: 10px;
+    background: #1a1d22; border: 1px solid #24272d; color: #c7cace;
+    font-family: 'Inter', sans-serif; font-size: 11.5px; font-weight: 600;
+    padding: 8px 10px; border-radius: 7px; cursor: pointer; text-align: center;
+  }
+  .kpi-detail-btn:hover { border-color: #5b6bff; color: #fff; }
+
+  .detalle-summary {
+    display: flex; gap: 24px; flex-wrap: wrap; margin-bottom: 18px;
+    padding: 14px 18px; background: #131519; border: 1px solid #24272d; border-radius: 12px;
+  }
+  .detalle-summary-item{ display: flex; flex-direction: column; gap: 3px; min-width: 112px; }
+  .detalle-summary-item .lbl{ font-size: 11px; color: #9a9ea5; font-weight: 500; }
+  .detalle-summary-item .val{ font-size: 18px; font-weight: 700; }
+  .detalle-summary-item .sub{ font-size: 10.5px; color: #64686f; font-weight: 500; }
+  .row-no-autorizada{ background: rgba(224,45,50,0.38); border-left: 3px solid #e02d32; }
+  tbody tr.row-no-autorizada:hover{ background: rgba(224,45,50,0.5); }
+  .row-no-autorizada td{ color: #ffd9d9; }
+  .row-no-autorizada td:first-child{ color: #ff9a9a; }
+  .row-no-recepcionada:not(.row-no-autorizada){ background: rgba(240,168,64,0.14); border-left: 3px solid #f0a840; }
+  tbody tr.row-no-recepcionada:not(.row-no-autorizada):hover{ background: rgba(240,168,64,0.22); }
+  .recepcion-badge{
+    display:inline-block; padding:3px 8px; border-radius:12px;
+    font-size:10px; font-weight:700; white-space:nowrap;
+  }
+  .recepcion-ok{ color:#2fbf8f; background:rgba(47,191,143,0.12); }
+  .recepcion-no{ color:#f0a840; background:rgba(240,168,64,0.14); }
+
+  /* El modal de detalle aprovecha casi todo el ancho disponible para evitar scroll horizontal. */
+  #modal-detalle-overlay{ padding:12px; }
+  #modal-detalle-overlay .modal-panel{
+    max-width:1800px;
+    width:calc(100vw - 24px);
+    padding:28px 30px;
+  }
+  #modal-detalle-overlay .table-panel{ overflow-x:visible; }
+  .detalle-table{
+    min-width:0;
+    width:100%;
+    table-layout:fixed;
+    font-size:11px;
+  }
+  .detalle-table thead th,
+  .detalle-table tbody td{
+    padding:8px 5px;
+    white-space:normal;
+    overflow-wrap:anywhere;
+    line-height:1.3;
+  }
+  .detalle-table thead th{ text-align:center; }
+  .detalle-table tbody td{ text-align:center; }
+  .detalle-table tbody td:nth-child(4),
+  .detalle-table tbody td:nth-child(6),
+  .detalle-table tbody td:nth-child(7),
+  .detalle-table tbody td:nth-child(9){ text-align:left; }
+  .detalle-table tbody td.total-col{ text-align:right; }
+  .detalle-table thead th.num{ text-align:right; }
+  .detalle-table th:nth-child(1){ width:5%; }
+  .detalle-table th:nth-child(2){ width:6%; }
+  .detalle-table th:nth-child(3){ width:6%; }
+  .detalle-table th:nth-child(4){ width:13%; }
+  .detalle-table th:nth-child(5){ width:7%; }
+  .detalle-table th:nth-child(6){ width:12%; }
+  .detalle-table th:nth-child(7){ width:16%; }
+  .detalle-table th:nth-child(8){ width:12%; }
+  .detalle-table th:nth-child(9){ width:15%; }
+  .detalle-table th:nth-child(10){ width:8%; }
+  .detalle-table .recepcion-badge{ white-space:normal; line-height:1.25; }
+  .tipo-badge{
+    display:inline-block; padding:3px 7px; border-radius:10px;
+    font-size:9.5px; font-weight:800; white-space:nowrap;
+  }
+  .tipo-nula{ color:#2fbf8f; background:rgba(47,191,143,0.12); }
+  .tipo-rebajo{ color:#5b6bff; background:rgba(91,107,255,0.14); }
+
+  .chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
+
+  .premios-grid { display: flex; flex-direction: column; gap: 14px; min-height: 280px; justify-content: center; }
+  .premios-grid-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .premios-grid-name {
+    font-size: 12.5px; font-weight: 600; color: #c7cace;
+    min-width: 130px; flex-shrink: 0;
+  }
+  .premios-grid-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .premios-grid .chip { padding: 8px 11px; min-width: 62px; }
+  .premios-grid .chip-mes { font-size: 9px; }
+  .premios-grid .chip-val { font-size: 11.5px; }
+  .premios-grid-empty { font-size: 12.5px; color: #64686f; text-align: center; padding: 20px 0; }
+  .chip {
+    display: flex; flex-direction: column; align-items: center; gap: 5px;
+    padding: 12px 15px; border-radius: 10px; border: 1px solid #24272d;
+    background: #1a1d22; min-width: 84px;
+  }
+  .chip-mes { font-size: 10px; color: #64686f; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; }
+  .chip-val { font-size: 13px; font-weight: 600; color: #64686f; }
+  .chip.won { border-color: #5b6bff; background: rgba(91,107,255,0.12); }
+  .chip.won .chip-val { color: #5b6bff; }
+  .chip.super { border-color: #2fbf8f; background: rgba(47,191,143,0.1); }
+  .chip.super .chip-val { color: #2fbf8f; }
+
+  .no-auth-panel { margin-bottom: 16px; }
+  .no-auth-table { min-width: 360px; }
+  .no-auth-table thead th { text-align: right; }
+  .no-auth-table thead th:first-child { text-align: left; }
+  .no-auth-table tbody td { text-align: right; }
+  .no-auth-table tbody td:first-child { text-align: left; font-weight: 600; color: #c7cace; }
+  .no-auth-table .no-auth-total { color: #f0555a; font-weight: 700; }
+  .no-auth-table .no-reception-total { color: #f0a840; font-weight: 700; }
+  .no-auth-table tbody tr{ transition:background 0.15s ease; }
+  .no-auth-table tbody tr:hover{ background:#1a1d22; }
+  .metric-detail-btn{
+    display:inline-flex; align-items:center; justify-content:center; gap:5px;
+    min-width:42px; padding:5px 9px; border-radius:7px;
+    border:1px solid transparent; background:transparent;
+    font:inherit; font-weight:800; cursor:pointer;
+    transition:background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+  }
+  .metric-detail-btn::after{ content:"↗"; font-size:9px; opacity:0; transform:translate(-2px,2px); transition:all 0.15s ease; }
+  .metric-detail-btn:hover::after,
+  .metric-detail-btn:focus-visible::after{ opacity:0.9; transform:translate(0,0); }
+  .metric-detail-btn:hover{ transform:translateY(-1px); }
+  .metric-detail-btn:focus-visible{ outline:2px solid #5b6bff; outline-offset:2px; }
+  .metric-detail-btn.no-auth-link{ color:#f0555a; }
+  .metric-detail-btn.no-auth-link:hover{ background:rgba(240,85,90,0.12); border-color:rgba(240,85,90,0.35); }
+  .metric-detail-btn.no-reception-link{ color:#f0a840; }
+  .metric-detail-btn.no-reception-link:hover{ background:rgba(240,168,64,0.12); border-color:rgba(240,168,64,0.35); }
+  .metric-detail-btn.total-link{ padding:4px 8px; }
+  .no-auth-click-hint{ font-size:10.5px; color:#64686f; margin-top:5px; }
+  .no-auth-table tfoot td {
+    padding: 11px 8px 2px; border-top: 1px solid #3a3e46;
+    text-align: right; font-weight: 700; color: #f5f6f7;
+  }
+  .no-auth-table tfoot td:first-child { text-align: left; }
+  .no-auth-empty { text-align:center !important; color:#64686f !important; padding:22px 8px !important; font-weight:500 !important; }
+
+  .ficha-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .tag { font-size: 10.5px; font-weight: 600; padding: 3px 9px; border-radius: 20px; white-space: nowrap; }
+
+  /* ---------- modal ---------- */
+  .modal-overlay {
+    display: none;
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.65);
+    z-index: 200;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 30px 20px;
+    overflow-y: auto;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal-panel {
+    background: #0b0d10;
+    border: 1px solid #24272d;
+    border-radius: 18px;
+    padding: 36px 40px;
+    max-width: 1320px;
+    width: 100%;
+    position: relative;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.5);
+  }
+  .modal-close {
+    position: absolute; top: 24px; right: 24px;
+    width: 36px; height: 36px; border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    background: #1a1d22; border: 1px solid #24272d; color: #9a9ea5;
+    cursor: pointer; font-size: 15px;
+  }
+  .modal-close:hover { color: #f5f6f7; border-color: #3a3e46; }
+
+
+  /* ---------- tablas refinadas ---------- */
+  .no-auth-panel{
+    border-color:#30343b;
+    box-shadow:0 10px 26px rgba(0,0,0,0.16);
+  }
+  .no-auth-panel .table-panel{
+    border:1px solid #30343b !important;
+    border-radius:12px;
+    overflow:hidden;
+  }
+  .no-auth-table{
+    min-width:0;
+    width:100%;
+    table-layout:fixed;
+    border-collapse:separate;
+    border-spacing:0;
+    font-size:12.5px;
+  }
+  .no-auth-table thead th,
+  .no-auth-table tbody td,
+  .no-auth-table tfoot td{
+    text-align:center !important;
+    vertical-align:middle;
+    padding:13px 16px;
+    border-right:1px solid #2b2f36;
+    border-bottom:1px solid #2b2f36;
+  }
+  .no-auth-table tr > *:last-child{ border-right:0; }
+  .no-auth-table thead th{
+    background:#1a1d22;
+    color:#aeb2b8;
+    font-size:10.5px;
+    font-weight:800;
+    letter-spacing:.055em;
+    text-transform:uppercase;
+  }
+  .no-auth-table tbody td:first-child{
+    text-align:center !important;
+    color:#eef0f2;
+    font-weight:700;
+  }
+  .no-auth-table tbody tr:nth-child(even){ background:rgba(255,255,255,.018); }
+  .no-auth-table tbody tr:hover{ background:#1c2026; }
+  .no-auth-table tbody tr:last-child td{ border-bottom:0; }
+  .no-auth-table tfoot td{
+    background:#181b20;
+    border-top:2px solid #3b4049;
+    border-bottom:0;
+    color:#f5f6f7;
+    font-weight:800;
+  }
+  .no-auth-table tfoot td:first-child{ text-align:center !important; }
+  .no-auth-table .metric-detail-btn{
+    min-width:54px;
+    padding:7px 12px;
+    border-color:#343840;
+    background:#15181d;
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.015);
+  }
+  .no-auth-table .metric-detail-btn.no-auth-link{
+    background:rgba(240,85,90,.08);
+    border-color:rgba(240,85,90,.26);
+  }
+  .no-auth-table .metric-detail-btn.no-reception-link{
+    background:rgba(240,168,64,.08);
+    border-color:rgba(240,168,64,.26);
+  }
+
+  #detalle-resultados{
+    padding:0;
+    border:1px solid #343840;
+    border-radius:12px;
+    background:#101215;
+    box-shadow:0 10px 28px rgba(0,0,0,.18);
+    overflow:hidden;
+  }
+  .detalle-table{
+    border-collapse:separate;
+    border-spacing:0;
+  }
+  .detalle-table thead th,
+  .detalle-table tbody td{
+    text-align:center !important;
+    vertical-align:middle;
+    border-right:1px solid #2b2f36;
+    border-bottom:1px solid #2b2f36;
+  }
+  .detalle-table tr > *:last-child{ border-right:0; }
+  .detalle-table thead th{
+    background:#1a1d22;
+    color:#aeb2b8;
+    font-size:10px;
+    font-weight:800;
+    letter-spacing:.05em;
+    text-transform:uppercase;
+    padding:11px 6px;
+  }
+  .detalle-table tbody td{
+    padding:10px 6px;
+    color:#d9dce0;
+  }
+  .detalle-table tbody tr:nth-child(even):not(.row-no-autorizada):not(.row-no-recepcionada){
+    background:rgba(255,255,255,.018);
+  }
+  .detalle-table tbody tr:hover{
+    box-shadow:inset 0 0 0 9999px rgba(255,255,255,.035);
+  }
+  .detalle-table tbody tr:last-child td{ border-bottom:0; }
+  .detalle-table tbody td.total-col,
+  .detalle-table thead th.num{
+    text-align:center !important;
+  }
+  .detalle-table .tipo-badge,
+  .detalle-table .recepcion-badge{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    margin:0 auto;
+    max-width:100%;
+  }
+
+  @media (max-width: 1100px) {
+    .chart-row { grid-template-columns: 1fr; }
+    .podium-row { grid-template-columns: 1fr; }
+    .kpi-row { grid-template-columns: 1fr 1fr 1fr; }
+  }
+  @media (max-width: 900px) {
+    #modal-detalle-overlay{ padding:8px; }
+    #modal-detalle-overlay .modal-panel{ width:calc(100vw - 16px); padding:24px 18px; }
+    #modal-detalle-overlay .table-panel{ overflow-x:auto; }
+    .detalle-table{ min-width:1060px; table-layout:auto; }
+    .detalle-table thead th,
+    .detalle-table tbody td{ white-space:nowrap; }
+  }
+  @media (max-width: 720px) {
+    .kpi-row { grid-template-columns: 1fr 1fr; }
+    .ficha-grid { grid-template-columns: 1fr; }
+    .container { padding: 20px 16px 0; }
+    .topbar { padding: 14px 16px; }
+  }
+
+  /* ---------- navegación modular ---------- */
+  .brand-link{
+    display:flex; align-items:center; gap:10px; color:inherit; text-decoration:none;
+  }
+  .home-btn{
+    display:inline-flex; align-items:center; gap:7px;
+    background:#131519; border:1px solid #2b2f36; color:#c7cace;
+    font-family:'Inter',sans-serif; font-size:12.5px; font-weight:700;
+    padding:9px 13px; border-radius:9px; text-decoration:none; white-space:nowrap;
+  }
+  .home-btn:hover{ color:#fff; border-color:var(--module-color,#5b6bff); background:#181b20; }
+  .module-intro{
+    margin-bottom:24px; padding:18px 20px; border:1px solid #24272d;
+    border-left:4px solid var(--module-color,#5b6bff); border-radius:12px; background:#101215;
+  }
+  .module-intro h2{ font-size:18px; margin-bottom:5px; color:var(--module-color,#f5f6f7); }
+  .module-intro p{ font-size:13px; color:#9a9ea5; line-height:1.55; }
+
+  body.module-checklist #modal-premios-panel,
+  body.module-checklist #modal-no-auth-panel,
+  body.module-checklist #modal-chart-autorizacion,
+  body.module-checklist #modal-chart-nulas,
+  body.module-checklist #modal-chart-rebajes{ display:none; }
+
+  body.module-premios #modal-no-auth-panel,
+  body.module-premios .ficha-grid{ display:none; }
+
+  body.module-autorizaciones #modal-premios-panel,
+  body.module-autorizaciones #modal-chart-checklist{ display:none; }
+
+  body.module-checklist .kpi-row,
+  body.module-premios .kpi-row{ grid-template-columns:minmax(260px,420px); }
+  body.module-autorizaciones .kpi-row{ grid-template-columns:repeat(3,minmax(0,1fr)); }
+
+  @media (max-width:900px){
+    .topbar{ align-items:flex-start; gap:12px; }
+    .topbar-right{ flex-wrap:wrap; justify-content:flex-end; }
+    body.module-autorizaciones .kpi-row{ grid-template-columns:1fr 1fr; }
+  }
+  @media (max-width:620px){
+    .topbar{ flex-direction:column; }
+    .topbar-right{ width:100%; justify-content:space-between; }
+    body.module-autorizaciones .kpi-row{ grid-template-columns:1fr; }
+  }
+
+</style>
+</head>
+<body class="module-checklist" style="--module-color:#f0a840;">
+
+<div id="loading">
+  <div class="spinner"></div>
+  <p>Obteniendo datos, un momento por favor...</p>
+</div>
+
+<div id="app">
+
+  <div class="topbar">
+    <a class="brand-link" href="index.html" aria-label="Volver al menú principal">
+      <div class="brand-mark" style="background:#f0a840;">F</div>
+      <h1>Revisión de checklist</h1>
+    </a>
+    <div class="topbar-right">
+      <a class="home-btn" href="index.html">← Menú principal</a>
+      <div class="select-group">
+        <span class="select-label">PERÍODO</span>
+        <select id="mes-global"><option value="ALL">Todos los meses</option></select>
+      </div>
+      <div class="status" id="status"><span class="status-dot"></span>Cargando…</div>
+    </div>
+  </div>
+
+  <div class="container">
+
+    <section class="module-intro">
+      <h2>Revisión de checklist</h2>
+      <p>Control de checklist no enviados por chofer y período.</p>
+    </section>
+
+    <div class="jump-nav" id="jump-nav"></div>
+
+    <div id="componentes-container"></div>
+
+  </div>
+
+  <!-- MODAL: ficha por chofer -->
+  <div class="modal-overlay" id="modal-overlay">
+    <div class="modal-panel">
+      <div class="modal-close" id="modal-close">✕</div>
+
+      <div class="comp-head">
+        <div>
+          <div class="comp-title" id="modal-nombre">—</div>
+          <div class="comp-sub">Detalle mensual del checklist del chofer</div>
+        </div>
+      </div>
+
+      <div class="kpi-row" id="kpi-row"></div>
+
+      <div class="panel" id="modal-premios-panel" style="margin-bottom:16px;">
+        <div class="panel-title" style="margin-bottom:3px;">Historial de premios por mes</div>
+        <div class="comp-sub" style="margin-bottom:16px;">Puesto en Cobertura (1°–5°) o premio Supermercado</div>
+        <div class="chip-row" id="premios-row"></div>
+      </div>
+
+      <div class="panel no-auth-panel" id="modal-no-auth-panel">
+        <div class="comp-head" style="margin-bottom:14px;">
+          <div>
+            <div class="panel-title" style="margin-bottom:2px;">No autorizadas y no recepcionadas por mes</div>
+            <div class="comp-sub">Cantidad mensual de casos sin autorización y devoluciones pendientes de recepción en bodega</div>
+            <div class="no-auth-click-hint">Haz clic en una cantidad para abrir el detalle filtrado de ese mes.</div>
+          </div>
+          <span class="tag" style="color:#f0555a;background:rgba(240,85,90,0.14);">Detalle mensual</span>
+        </div>
+        <div class="table-panel" style="padding:0; border:0; background:transparent;">
+          <table class="no-auth-table">
+            <thead>
+              <tr><th>Mes</th><th>No autorizadas</th><th>No recepcionadas</th></tr>
+            </thead>
+            <tbody id="no-auth-tbody"></tbody>
+            <tfoot id="no-auth-tfoot"></tfoot>
+          </table>
+        </div>
+      </div>
+
+      <div class="ficha-grid">
+        <div class="panel" id="modal-chart-checklist">
+          <div class="comp-head" style="margin-bottom:14px;">
+            <div><div class="panel-title" style="margin-bottom:2px;">Checklist no enviado</div><div class="comp-sub">Número de veces por mes</div></div>
+            <span class="tag" style="color:#f0a840;background:rgba(240,168,64,0.14);">Operativo</span>
+          </div>
+          <div class="chart-box" style="height:270px;"><div class="chart-loading" id="loading-checklist">Obteniendo datos…</div><canvas id="chart-checklist"></canvas></div>
+        </div>
+        <div class="panel" id="modal-chart-autorizacion">
+          <div class="comp-head" style="margin-bottom:14px;">
+            <div><div class="panel-title" style="margin-bottom:2px;">Autorización no solicitada</div><div class="comp-sub">Rebajes parciales y facturas nulas</div></div>
+            <span class="tag" style="color:#f0555a;background:rgba(240,85,90,0.14);">Operativo</span>
+          </div>
+          <div class="chart-box" style="height:270px;"><div class="chart-loading" id="loading-autorizacion">Obteniendo datos…</div><canvas id="chart-autorizacion"></canvas></div>
+        </div>
+        <div class="panel" id="modal-chart-nulas">
+          <div class="comp-head" style="margin-bottom:14px;">
+            <div><div class="panel-title" style="margin-bottom:2px;">$ nulas no autorizadas</div><div class="comp-sub">Monto acumulado en pesos</div></div>
+            <span class="tag" style="color:#2fbf8f;background:rgba(47,191,143,0.14);">Monto</span>
+          </div>
+          <div class="chart-box" style="height:270px;"><div class="chart-loading" id="loading-nulas">Obteniendo datos…</div><canvas id="chart-nulas"></canvas></div>
+        </div>
+        <div class="panel" id="modal-chart-rebajes">
+          <div class="comp-head" style="margin-bottom:14px;">
+            <div><div class="panel-title" style="margin-bottom:2px;">$ rebajes no autorizados</div><div class="comp-sub">Monto acumulado en pesos</div></div>
+            <span class="tag" style="color:#5b6bff;background:rgba(91,107,255,0.14);">Monto</span>
+          </div>
+          <div class="chart-box" style="height:270px;"><div class="chart-loading" id="loading-rebajes">Obteniendo datos…</div><canvas id="chart-rebajes"></canvas></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: detalle de facturas -->
+  <div class="modal-overlay" id="modal-detalle-overlay">
+    <div class="modal-panel">
+      <div class="modal-close" id="modal-detalle-close">✕</div>
+
+      <div class="comp-head" style="padding-right:50px;">
+        <div>
+          <div class="comp-title" id="detalle-titulo">—</div>
+          <div class="comp-sub" id="detalle-sub">Detalle de facturas</div>
+        </div>
+        <div class="select-group" style="gap:16px; flex-wrap:wrap;">
+          <div class="select-group">
+            <span class="select-label">MES</span>
+            <select id="detalle-mes-filter"><option value="ALL">Todos los meses</option></select>
+          </div>
+          <div class="select-group">
+            <span class="select-label">AUTORIZACIÓN</span>
+            <select id="detalle-auth-filter">
+              <option value="ALL">Todas</option>
+              <option value="NO">Solo no autorizadas</option>
+              <option value="SI">Solo autorizadas</option>
+            </select>
+          </div>
+          <div class="select-group">
+            <span class="select-label">RECEPCIÓN</span>
+            <select id="detalle-recepcion-filter">
+              <option value="ALL">Todas</option>
+              <option value="NO">Solo no recepcionadas</option>
+              <option value="SI">Solo recepcionadas</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="detalle-summary" id="detalle-summary"></div>
+
+      <div class="table-panel" id="detalle-resultados">
+        <table class="detalle-table">
+          <thead>
+            <tr>
+              <th>NCV</th><th>Fecha</th><th>Tipo</th><th>Cliente</th><th>Comuna</th>
+              <th>Motivo</th><th>Producto</th><th>Recepción</th><th>Autoriza</th><th class="num">Monto</th>
+            </tr>
+          </thead>
+          <tbody id="detalle-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+Chart.register(ChartDataLabels);
+
+const SOURCES = {
+  checklist:    "https://docs.google.com/spreadsheets/d/e/2PACX-1vQSbMs8o8uL75fv1lm2T7bu5-ior8pwn7KFtrxnfzdYQSMio2rQL3oyAlMKNlQcI4wtbVnvdB5ezmzJ/pub?gid=1071984599&single=true&output=csv",
+  autorizacion: "https://docs.google.com/spreadsheets/d/e/2PACX-1vQSbMs8o8uL75fv1lm2T7bu5-ior8pwn7KFtrxnfzdYQSMio2rQL3oyAlMKNlQcI4wtbVnvdB5ezmzJ/pub?gid=991183730&single=true&output=csv",
+  nulas:        "https://docs.google.com/spreadsheets/d/e/2PACX-1vQSbMs8o8uL75fv1lm2T7bu5-ior8pwn7KFtrxnfzdYQSMio2rQL3oyAlMKNlQcI4wtbVnvdB5ezmzJ/pub?gid=1029321056&single=true&output=csv",
+  rebajes:      "https://docs.google.com/spreadsheets/d/e/2PACX-1vQSbMs8o8uL75fv1lm2T7bu5-ior8pwn7KFtrxnfzdYQSMio2rQL3oyAlMKNlQcI4wtbVnvdB5ezmzJ/pub?gid=1221136650&single=true&output=csv",
+  premios:      "https://docs.google.com/spreadsheets/d/e/2PACX-1vQSbMs8o8uL75fv1lm2T7bu5-ior8pwn7KFtrxnfzdYQSMio2rQL3oyAlMKNlQcI4wtbVnvdB5ezmzJ/pub?gid=1166091388&single=true&output=csv",
+  estado:       "https://docs.google.com/spreadsheets/d/e/2PACX-1vQSbMs8o8uL75fv1lm2T7bu5-ior8pwn7KFtrxnfzdYQSMio2rQL3oyAlMKNlQcI4wtbVnvdB5ezmzJ/pub?gid=2130252350&single=true&output=csv",
+  detalle:      "https://docs.google.com/spreadsheets/d/e/2PACX-1vRLVUuNRJJ1M9RfxQRI6NlN3ZkkGTNV5u3oOjhOccud3LYKF_EAHWeu70D2yL983x5divTOIPxg7dMv/pub?gid=0&single=true&output=csv"
+};
+
+const PAGE_ID = "checklist";
+
+const COMPONENTES = [
+  { key:"checklist",    label:"Sin checklist",           desc:"Veces que no se envió el checklist",         color:"#f0a840", money:false, direction:"max" }
+];
+
+const MESES = ["ENERO","FEBRERO","MARZO","ABRIL","MAYO","JUNIO","JULIO","AGOSTO","SEPTIEMBRE","OCTUBRE","NOVIEMBRE","DICIEMBRE"];
+
+function parseSheetCSV(text){
+  const parsed = Papa.parse(text.trim(), { skipEmptyLines: true });
+  const rows = parsed.data;
+  const headerRow = rows[1].map(h => h.trim().toUpperCase());
+  const choferIdx = headerRow.indexOf("CHOFER");
+  const mesIdx = {};
+  MESES.forEach(m => { const idx = headerRow.indexOf(m); if (idx !== -1) mesIdx[m] = idx; });
+
+  const out = {};
+  for (let i = 2; i < rows.length; i++){
+    const row = rows[i];
+    if (!row || !row[choferIdx]) continue;
+    const nombre = row[choferIdx].trim();
+    if (!nombre) continue;
+    const valores = {};
+    MESES.forEach(m => {
+      const idx = mesIdx[m];
+      if (idx === undefined){ valores[m] = null; return; }
+      const raw = (row[idx] || "").toString().trim();
+      if (raw === "" || raw.toUpperCase() === "NO CHOFER"){ valores[m] = null; }
+      else {
+        const n = parseFloat(raw.replace(/,/g,""));
+        valores[m] = isNaN(n) ? null : n;
+      }
+    });
+    out[nombre] = valores;
+  }
+  return out;
+}
+
+function parsePremiosCSV(text){
+  const parsed = Papa.parse(text.trim(), { skipEmptyLines: true });
+  const rows = parsed.data;
+  const headerRow = rows[1].map(h => h.trim().toUpperCase());
+  const choferIdx = headerRow.indexOf("CHOFER");
+  const mesIdx = {};
+  MESES.forEach(m => { const idx = headerRow.indexOf(m); if (idx !== -1) mesIdx[m] = idx; });
+
+  const out = {};
+  for (let i = 2; i < rows.length; i++){
+    const row = rows[i];
+    if (!row || !row[choferIdx]) continue;
+    const nombre = row[choferIdx].trim();
+    if (!nombre) continue;
+    const valores = {};
+    MESES.forEach(m => {
+      const idx = mesIdx[m];
+      if (idx === undefined){ valores[m] = null; return; }
+      const raw = (row[idx] || "").toString().trim();
+      if (raw === "" || raw.toUpperCase() === "NO OBTUVO PREMIO"){ valores[m] = null; }
+      else if (raw.toUpperCase() === "SUPERMERCADO"){ valores[m] = { tipo:"supermercado", label:"Supermercado", num:1 }; }
+      else {
+        const n = parseInt(raw, 10);
+        valores[m] = !isNaN(n) ? { tipo:"cobertura", puesto:n, label:n + "° Cobertura", num:1 } : null;
+      }
+    });
+    out[nombre] = valores;
+  }
+  return out;
+}
+
+async function fetchDataset(url){
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  return parseSheetCSV(await res.text());
+}
+async function fetchPremios(url){
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  return parsePremiosCSV(await res.text());
+}
+
+// hoja simple: NOMBRE CHOFER | ESTADO (ACTIVO / NO ACTIVO). Sin columnas de mes.
+function parseEstadoCSV(text){
+  const parsed = Papa.parse(text.trim(), { skipEmptyLines: true });
+  const rows = parsed.data;
+  const headerRow = rows[0].map(h => h.trim().toUpperCase());
+  const nombreIdx = headerRow.indexOf("NOMBRE CHOFER");
+  const estadoIdx = headerRow.indexOf("ESTADO");
+
+  const out = {};
+  for (let i = 1; i < rows.length; i++){
+    const row = rows[i];
+    if (!row || !row[nombreIdx]) continue;
+    const nombre = row[nombreIdx].trim();
+    if (!nombre) continue;
+    const estadoRaw = (row[estadoIdx] || "").toString().trim().toUpperCase();
+    out[nombre] = estadoRaw === "NO ACTIVO" ? "inactivo" : "activo";
+  }
+  return out;
+}
+async function fetchEstado(url){
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  return parseEstadoCSV(await res.text());
+}
+function esActivo(nombre){
+  // si el chofer no aparece en la hoja de estado, se asume activo por defecto
+  return (DATA.estado && DATA.estado[nombre]) !== "inactivo";
+}
+
+// hoja de detalle: una fila por factura/rebajo. Columnas:
+// NCV, FECHA (D/M/AAAA), RUT CLIENTE, NOMBRE CLIENTE, MONTO NC, ESTADO (TOTAL/PARCIAL),
+// COMUNA, VD, DESPACHO (chofer), MOTIVO, CODIGO, PRODUCTO, AUTORIZA, RESPONSABLE, RECEPCION
+function parseDetalleCSV(text){
+  const parsed = Papa.parse(text.trim(), { skipEmptyLines: true, header: true });
+  const rows = parsed.data;
+  const out = [];
+  rows.forEach(row => {
+    const despacho = (row["DESPACHO"] || "").trim();
+    const fechaRaw = (row["FECHA"] || "").trim();
+    if (!despacho || !fechaRaw) return;
+
+    const parts = fechaRaw.split("/");
+    if (parts.length !== 3) return;
+    const dayNum = parseInt(parts[0], 10);
+    const monthNum = parseInt(parts[1], 10);
+    const yearNum = parseInt(parts[2], 10);
+    if (isNaN(monthNum) || monthNum < 1 || monthNum > 12) return;
+    const mes = MESES[monthNum - 1];
+    const fechaOrden = new Date(yearNum, monthNum - 1, dayNum).getTime();
+
+    const estadoRaw = (row["ESTADO"] || "").trim().toUpperCase();
+    const tipo = estadoRaw === "TOTAL" ? "nulas" : "rebajes"; // TOTAL -> factura nula, PARCIAL -> rebajo
+
+    const monto = parseFloat((row["MONTO NC"] || "0").toString().replace(/,/g,"")) || 0;
+    const autorizaRaw = (row["AUTORIZA"] || "").trim();
+    const autorizada = !autorizaRaw.toUpperCase().includes("NO SOLICITA");
+    const recepcionRaw = (row["RECEPCION"] || "").trim();
+    const recepcionNormalizada = recepcionRaw.toUpperCase();
+    // Una celda vacía también se considera pendiente/no recepcionada.
+    const recepcionada = recepcionRaw !== "" && !recepcionNormalizada.includes("NO RECEPCIONADO");
+
+    out.push({
+      chofer: despacho,
+      mes: mes,
+      tipo: tipo,
+      ncv: (row["NCV"] || "").trim(),
+      fecha: fechaRaw,
+      fechaOrden: fechaOrden,
+      cliente: (row["NOMBRE CLIENTE"] || "").trim(),
+      monto: monto,
+      estado: estadoRaw,
+      comuna: (row["COMUNA"] || "").trim(),
+      motivo: (row["MOTIVO"] || "").trim(),
+      producto: (row["PRODUCTO"] || "").trim(),
+      autoriza: autorizaRaw,
+      autorizada: autorizada,
+      recepcion: recepcionRaw || "NO RECEPCIONADO",
+      recepcionada: recepcionada,
+      responsable: (row["RESPONSABLE"] || "").trim()
+    });
+  });
+  return out;
+}
+async function fetchDetalle(url){
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  return parseDetalleCSV(await res.text());
+}
+
+function mesesConDatos(dataset){
+  let last = -1;
+  MESES.forEach((m, i) => { Object.values(dataset).forEach(v => { if (v[m] !== null) last = Math.max(last, i); }); });
+  return MESES.slice(0, last + 1);
+}
+
+function fmtMoney(n){ if (n===null||n===undefined) return "—"; return "$" + Math.round(n).toLocaleString("es-CL"); }
+function fmtMoneyShort(n){
+  if (n===null||n===undefined) return "—";
+  const abs = Math.abs(n);
+  if (abs>=1000000) return "$"+(n/1000000).toFixed(1).replace(/\.0$/,"")+"M";
+  if (abs>=1000) return "$"+Math.round(n/1000)+"k";
+  return "$"+Math.round(n);
+}
+function fmtNum(n){ if (n===null||n===undefined) return "—"; return Math.round(n).toLocaleString("es-CL"); }
+function mesLabel(m){ return m.slice(0,1) + m.slice(1,3).toLowerCase(); }
+function capitalizar(m){ return m.charAt(0) + m.slice(1).toLowerCase(); }
+function sumDataset(valores, meses){
+  let total = 0, any = false;
+  meses.forEach(m => { if (valores[m] !== null){ total += valores[m]; any = true; } });
+  return any ? total : null;
+}
+function valorMes(key, nombre, m){
+  if (key === "premios"){
+    const p = DATA.premios[nombre] && DATA.premios[nombre][m];
+    return p ? 1 : null;
+  }
+  const ds = DATA[key][nombre];
+  return ds ? ds[m] : null;
+}
+function totalComponente(key, nombre, meses){
+  let total = 0, any = false;
+  meses.forEach(m => { const v = valorMes(key, nombre, m); if (v !== null){ total += v; any = true; } });
+  return any ? total : null;
+}
+
+let DATA = {};
+let MONTHS = [];
+let charts = {};
+let currentMes = "ALL";
+let evoMesRango = {}; // { [componentKey]: [meses seleccionados] } - filtro local, no afecta el resto del dashboard
+
+const LINE_COLORS = ["#5b6bff","#2fbf8f","#f0a840","#f0555a","#7fa8e0","#c98fe0",
+  "#8fd147","#e089b0","#4dc4e0","#e0a344","#89b8e0","#d47ae0","#6fd4a0","#e0745b","#a3a8e0"];
+
+function mesesActivos(filtro){ return filtro === "ALL" ? MONTHS : [filtro]; }
+function rangoLabel(filtro){
+  if (filtro !== "ALL") return capitalizar(filtro) + " 2026";
+  if (MONTHS.length === 1) return capitalizar(MONTHS[0]) + " 2026";
+  return capitalizar(MONTHS[0]) + " – " + capitalizar(MONTHS[MONTHS.length-1]) + " 2026";
+}
+
+function buildComponentSectionHTML(comp){
+  return `
+  <div class="comp-section" id="comp-${comp.key}" style="--comp-color:${comp.color};">
+    <div class="comp-head">
+      <div class="comp-head-left">
+        <span class="comp-dot"></span>
+        <div>
+          <div class="comp-title">${comp.label}</div>
+          <div class="comp-sub">${comp.desc}</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="podium-row" id="podium-${comp.key}"></div>
+
+    <div class="chart-row">
+      <div class="panel">
+        <div class="panel-title">Ranking del período — top 4</div>
+        <div class="chart-box"><canvas id="chart-rank-${comp.key}"></canvas></div>
+      </div>
+      <div class="panel">
+        <div class="panel-toolbar">
+          <div class="panel-title" style="margin-bottom:0;">${comp.key === "premios" ? "Detalle de premios — top 4" : "Evolución mensual — top 4"}</div>
+          <select class="evo-mes-filter" data-comp="${comp.key}">
+            <option value="ALL">Todos los meses</option>
+          </select>
+        </div>
+        ${comp.key === "premios"
+          ? `<div class="premios-grid" id="premios-grid-${comp.key}"></div>`
+          : `<div class="chart-box"><canvas id="chart-evo-${comp.key}"></canvas></div>`}
+      </div>
+    </div>
+
+    <div class="table-panel">
+      <table>
+        <thead><tr id="thead-${comp.key}"></tr></thead>
+        <tbody id="tbody-${comp.key}"></tbody>
+      </table>
+    </div>
+  </div>`;
+}
+
+function renderJumpNav(){
+  const nav = document.getElementById("jump-nav");
+  let html = "";
+  COMPONENTES.forEach(c => {
+    html += `<button class="jump-btn" data-target="comp-${c.key}">${c.label}</button>`;
+  });
+  nav.innerHTML = html;
+  nav.querySelectorAll(".jump-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.getElementById(btn.dataset.target).scrollIntoView({ behavior:"smooth", block:"start" });
+    });
+  });
+}
+
+function renderPodium(comp, rows){
+  const el = document.getElementById("podium-" + comp.key);
+  const medalColors = ["#f0c040","#c7cace","#c98a4a"];
+  const criterioLabel = comp.direction === "min"
+    ? '<div class="podium-hint">Ordenado de menor a mayor — menos es mejor en este indicador</div>'
+    : '<div class="podium-hint">Ordenado de mayor a menor</div>';
+  let html = criterioLabel;
+  rows.slice(0,3).forEach((r, i) => {
+    const val = comp.money ? fmtMoney(r.v) : fmtNum(r.v);
+    html += `
+      <div class="podium-card" data-nombre="${r.n}">
+        <span class="podium-rank" style="background:${medalColors[i]}22;color:${medalColors[i]};">${i+1}°</span>
+        <div class="podium-name">${r.n}</div>
+        <div class="podium-value" style="color:${comp.color};">${val}</div>
+      </div>`;
+  });
+  el.innerHTML = html;
+  el.querySelectorAll(".podium-card").forEach(card => {
+    card.addEventListener("click", () => irAFicha(card.dataset.nombre));
+  });
+}
+
+function renderRankChart(comp, rows){
+  const ctx = document.getElementById("chart-rank-" + comp.key).getContext("2d");
+  const id = "chart-rank-" + comp.key;
+  if (charts[id]) charts[id].destroy();
+  charts[id] = new Chart(ctx, {
+    type: "bar",
+    data: {
+      labels: rows.map(r => r.n),
+      datasets: [{ data: rows.map(r => r.v), backgroundColor: comp.color, borderRadius:5, maxBarThickness:18 }]
+    },
+    options: {
+      indexAxis: "y",
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: "nearest", axis: "y", intersect: false },
+      onHover: (e, els) => { e.native.target.style.cursor = els.length ? "pointer" : "default"; },
+      onClick: (e, els) => { if (els.length) irAFicha(rows[els[0].index].n); },
+      plugins: {
+        legend:{ display:false },
+        tooltip:{ callbacks:{ label:(c)=> comp.money?fmtMoney(c.parsed.x):fmtNum(c.parsed.x) } },
+        datalabels:{
+          align:"end", anchor:"end", offset:4, color:"#c7cace",
+          font:{ size:10, family:"Inter, sans-serif", weight:600 },
+          formatter:(v)=> comp.money?fmtMoneyShort(v):fmtNum(v)
+        }
+      },
+      scales: {
+        x:{ beginAtZero:true, grid:{ color:"#1c1f24" }, ticks:{ color:"#64686f", font:{ size:10 }, callback:(v)=> comp.money?fmtMoneyShort(v):v } },
+        y:{ grid:{ display:false }, ticks:{ color:"#c7cace", font:{ size:10.5 } } }
+      }
+    }
+  });
+}
+
+function renderEvoChart(comp, nombres){
+  const ctx = document.getElementById("chart-evo-" + comp.key).getContext("2d");
+  const id = "chart-evo-" + comp.key;
+  if (charts[id]) charts[id].destroy();
+
+  const mesesLocal = evoMesRango[comp.key] || MONTHS;
+
+  const datasets = nombres.map((n,i) => {
+    const color = LINE_COLORS[i % LINE_COLORS.length];
+    const values = mesesLocal.map(m => valorMes(comp.key, n, m));
+    return { label:n, data:values, borderColor:color, backgroundColor:color, borderWidth:1.6, pointRadius:3, fill:false, tension:0.25, spanGaps:true };
+  });
+
+  charts[id] = new Chart(ctx, {
+    type: "line",
+    data: { labels: mesesLocal.map(mesLabel), datasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode:"nearest", intersect:false },
+      plugins: {
+        legend: {
+          display: true,
+          position: "bottom",
+          labels: { color:"#c7cace", font:{ size:11, family:"Inter, sans-serif" }, boxWidth:10, boxHeight:10, padding:12, usePointStyle:true, pointStyle:"circle" }
+        },
+        tooltip: {
+          callbacks: {
+            label: (c) => {
+              const v = c.parsed.y;
+              if (v === null) return c.dataset.label + ": sin dato";
+              const val = comp.key === "premios" ? "con premio" : (comp.money ? fmtMoney(v) : fmtNum(v));
+              return c.dataset.label + ": " + val;
+            }
+          }
+        },
+        datalabels: {
+          display: (c) => c.dataset.data[c.dataIndex] !== null,
+          align: "top", anchor:"end", offset:3,
+          color: (c) => c.dataset.borderColor,
+          font: { size:9.5, family:"Inter, sans-serif", weight:600 },
+          formatter: (v) => comp.key === "premios" ? "" : (comp.money ? fmtMoneyShort(v) : fmtNum(v))
+        }
+      },
+      scales: {
+        y:{ beginAtZero:true, grid:{ color:"#1c1f24" }, ticks:{ color:"#64686f", font:{ size:10 }, callback:(v)=> comp.key==="premios" ? (v===1?"Sí":"") : (comp.money?fmtMoneyShort(v):v) } },
+        x:{ grid:{ display:false }, ticks:{ color:"#64686f", font:{ size:10 } } }
+      }
+    }
+  });
+}
+
+function renderPremiosGrid(nombres){
+  const el = document.getElementById("premios-grid-premios");
+  if (!el) return;
+
+  if (!nombres.length){
+    el.innerHTML = '<div class="premios-grid-empty">Sin choferes con premios en este período</div>';
+    return;
+  }
+
+  const meses = evoMesRango["premios"] || MONTHS;
+  let html = "";
+  nombres.forEach((n, i) => {
+    const color = LINE_COLORS[i % LINE_COLORS.length];
+    let chipsHtml = "";
+    meses.forEach(m => {
+      const p = DATA.premios[n] && DATA.premios[n][m];
+      let cls = "chip", val = "—";
+      if (p){ val = p.label; cls += p.tipo === "supermercado" ? " super" : " won"; }
+      chipsHtml += `<div class="${cls}"><span class="chip-mes">${mesLabel(m)}</span><span class="chip-val">${val}</span></div>`;
+    });
+    html += `
+      <div class="premios-grid-row">
+        <span class="premios-grid-name" style="color:${color};">${n}</span>
+        <div class="premios-grid-chips">${chipsHtml}</div>
+      </div>`;
+  });
+  el.innerHTML = html;
+}
+
+function buildTableRow(comp, r, i, meses, inactivo){
+  const rankCell = inactivo ? '<span class="empty-cell">—</span>' : (i+1);
+  const nameCell = inactivo
+    ? `${r.n} <span class="badge-inactivo">Inactivo</span>`
+    : r.n;
+  let html = `<tr data-nombre="${r.n}" class="${inactivo ? 'row-inactivo' : ''}"><td>${rankCell}</td><td>${nameCell}</td>`;
+  meses.forEach(m => {
+    const v = valorMes(comp.key, r.n, m);
+    let cellVal;
+    if (v === null) cellVal = '<span class="empty-cell">—</span>';
+    else if (comp.key === "premios"){
+      const p = DATA.premios[r.n][m];
+      cellVal = p.tipo === "supermercado" ? "Superm." : (p.puesto + "°");
+    } else {
+      cellVal = comp.money ? fmtMoneyShort(v) : fmtNum(v);
+    }
+    html += `<td class="num">${cellVal}</td>`;
+  });
+  const val = comp.money ? fmtMoney(r.v) : fmtNum(r.v);
+  html += `<td class="num total-col">${val}</td></tr>`;
+  return html;
+}
+
+function renderComponentTable(comp, rows, inactivosRows){
+  const meses = mesesActivos(currentMes);
+  const thead = document.getElementById("thead-" + comp.key);
+  const tbody = document.getElementById("tbody-" + comp.key);
+
+  let theadHtml = "<th>#</th><th>Chofer</th>";
+  meses.forEach(m => { theadHtml += `<th>${mesLabel(m)}</th>`; });
+  theadHtml += "<th>Total</th>";
+  thead.innerHTML = theadHtml;
+
+  let bodyHtml = "";
+  rows.forEach((r, i) => { bodyHtml += buildTableRow(comp, r, i, meses, false); });
+
+  if (inactivosRows && inactivosRows.length){
+    const colspan = meses.length + 3;
+    bodyHtml += `<tr class="inactivos-separator"><td colspan="${colspan}">Choferes inactivos — no cuentan en el ranking</td></tr>`;
+    inactivosRows.forEach((r, i) => { bodyHtml += buildTableRow(comp, r, i, meses, true); });
+  }
+
+  tbody.innerHTML = bodyHtml;
+
+  tbody.querySelectorAll("tr[data-nombre]").forEach(tr => {
+    tr.style.cursor = "pointer";
+    tr.addEventListener("click", () => irAFicha(tr.dataset.nombre));
+  });
+}
+
+function renderComponentSection(comp){
+  const meses = mesesActivos(currentMes);
+  const nombres = Object.keys(DATA.checklist).sort();
+
+  const rows = nombres
+    .filter(n => esActivo(n))
+    .map(n => ({ n, v: totalComponente(comp.key, n, meses) }))
+    .filter(r => r.v !== null && r.v > 0)
+    .sort((a,b) => comp.direction === "max" ? b.v - a.v : a.v - b.v);
+
+  const rowsDesc = [...rows].sort((a,b) => b.v - a.v);
+  const top4 = rowsDesc.slice(0, 4);
+  const top4Nombres = top4.map(r => r.n);
+
+  const inactivosRows = nombres
+    .filter(n => !esActivo(n))
+    .map(n => ({ n, v: totalComponente(comp.key, n, meses) }))
+    .filter(r => r.v !== null && r.v > 0)
+    .sort((a,b) => b.v - a.v);
+
+  renderPodium(comp, rows);
+  renderRankChart(comp, top4);
+  if (comp.key === "premios"){
+    renderPremiosGrid(top4Nombres);
+  } else {
+    renderEvoChart(comp, top4Nombres);
+  }
+  renderComponentTable(comp, rowsDesc, inactivosRows);
+}
+
+function renderAllComponents(){
+  COMPONENTES.forEach(comp => renderComponentSection(comp));
+}
+
+function irAFicha(nombre){
+  const badge = esActivo(nombre) ? "" : ' <span class="badge-inactivo">Inactivo</span>';
+  document.getElementById("modal-nombre").innerHTML = nombre + badge;
+  document.getElementById("modal-overlay").classList.add("open");
+  renderKPIs(nombre);
+  renderChoferCharts(nombre);
+}
+
+function cerrarModal(){
+  document.getElementById("modal-overlay").classList.remove("open");
+}
+
+// ============ MODAL 2: detalle de facturas ============
+let detalleActual = { nombre: null, tipo: null };
+
+function abrirDetalleFacturas(nombre, tipo, opciones = {}){
+  detalleActual = { nombre, tipo };
+  document.getElementById("detalle-titulo").innerHTML = nombre;
+  document.getElementById("detalle-sub").textContent =
+    tipo === "nulas"
+      ? "Detalle de facturas nulas (TOTAL)"
+      : tipo === "rebajes"
+        ? "Detalle de rebajes parciales (PARCIAL)"
+        : "Detalle combinado de facturas nulas y rebajes parciales";
+
+  const mesFilter = document.getElementById("detalle-mes-filter");
+  const authFilter = document.getElementById("detalle-auth-filter");
+  const recepcionFilter = document.getElementById("detalle-recepcion-filter");
+  mesFilter.value = opciones.mes || "ALL";
+  authFilter.value = opciones.auth || "ALL";
+  recepcionFilter.value = opciones.recepcion || "ALL";
+
+  const overlay = document.getElementById("modal-detalle-overlay");
+  overlay.classList.add("open");
+  overlay.scrollTop = 0;
+  renderDetalleFacturas();
+
+  if (opciones.irATabla){
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      document.getElementById("detalle-resultados").scrollIntoView({ behavior:"smooth", block:"start" });
+    }));
+  }
+}
+
+function abrirDetalleDesdeResumen(nombre, mes, filtro){
+  abrirDetalleFacturas(nombre, "ALL", {
+    mes,
+    auth: filtro === "NO_AUTH" ? "NO" : "ALL",
+    recepcion: filtro === "NO_RECEPCION" ? "NO" : "ALL",
+    irATabla: true
+  });
+}
+
+function cerrarModalDetalle(){
+  document.getElementById("modal-detalle-overlay").classList.remove("open");
+}
+
+function renderDetalleFacturas(){
+  const { nombre, tipo } = detalleActual;
+  if (!nombre) return;
+
+  const mesFiltro = document.getElementById("detalle-mes-filter").value;
+  const authFiltro = document.getElementById("detalle-auth-filter").value;
+  const recepcionFiltro = document.getElementById("detalle-recepcion-filter").value;
+
+  // Base del cálculo: todos los casos del chofer y tipo dentro del período.
+  // Los filtros solo cambian las filas visibles; los porcentajes mantienen la misma base.
+  let filasBase = DATA.detalle.filter(f => f.chofer === nombre && (tipo === "ALL" || f.tipo === tipo));
+  if (mesFiltro !== "ALL") filasBase = filasBase.filter(f => f.mes === mesFiltro);
+
+  const totalCasos = filasBase.length;
+  const autorizadas = filasBase.filter(f => f.autorizada).length;
+  const noAutorizadas = totalCasos - autorizadas;
+  const recepcionadas = filasBase.filter(f => f.recepcionada).length;
+  const noRecepcionadas = totalCasos - recepcionadas;
+  const pctAutorizadas = totalCasos ? (autorizadas / totalCasos) * 100 : 0;
+  const pctNoAutorizadas = totalCasos ? (noAutorizadas / totalCasos) * 100 : 0;
+  const pctRecepcionadas = totalCasos ? (recepcionadas / totalCasos) * 100 : 0;
+  const pctNoRecepcionadas = totalCasos ? (noRecepcionadas / totalCasos) * 100 : 0;
+  const fmtPct = n => n.toLocaleString("es-CL", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "%";
+
+  let filas = [...filasBase];
+  if (authFiltro === "NO") filas = filas.filter(f => !f.autorizada);
+  if (authFiltro === "SI") filas = filas.filter(f => f.autorizada);
+  if (recepcionFiltro === "NO") filas = filas.filter(f => !f.recepcionada);
+  if (recepcionFiltro === "SI") filas = filas.filter(f => f.recepcionada);
+  filas.sort((a,b) => b.fechaOrden - a.fechaOrden);
+
+  const hayFiltro = authFiltro !== "ALL" || recepcionFiltro !== "ALL";
+  const totalMonto = filas.reduce((acc,f) => acc + f.monto, 0);
+  const montoLabel = hayFiltro ? "Monto filtrado" : "Monto total";
+  const summary = document.getElementById("detalle-summary");
+  summary.innerHTML = `
+    <div class="detalle-summary-item">
+      <span class="lbl">Casos del chofer</span>
+      <span class="val">${totalCasos}</span>
+      ${hayFiltro ? `<span class="sub">${filas.length} mostrados</span>` : ""}
+    </div>
+    <div class="detalle-summary-item"><span class="lbl">${montoLabel}</span><span class="val">${fmtMoney(totalMonto)}</span></div>
+    <div class="detalle-summary-item">
+      <span class="lbl">Autorizadas</span>
+      <span class="val" style="color:#2fbf8f;">${fmtPct(pctAutorizadas)}</span>
+      <span class="sub">${autorizadas} de ${totalCasos} casos</span>
+    </div>
+    <div class="detalle-summary-item">
+      <span class="lbl">No autorizadas</span>
+      <span class="val" style="color:#f0555a;">${fmtPct(pctNoAutorizadas)}</span>
+      <span class="sub">${noAutorizadas} de ${totalCasos} casos</span>
+    </div>
+    <div class="detalle-summary-item">
+      <span class="lbl">Recepcionadas</span>
+      <span class="val" style="color:#2fbf8f;">${fmtPct(pctRecepcionadas)}</span>
+      <span class="sub">${recepcionadas} de ${totalCasos} casos</span>
+    </div>
+    <div class="detalle-summary-item">
+      <span class="lbl">No recepcionadas</span>
+      <span class="val" style="color:#f0a840;">${fmtPct(pctNoRecepcionadas)}</span>
+      <span class="sub">${noRecepcionadas} de ${totalCasos} casos</span>
+    </div>
+    <div class="detalle-summary-item"><span class="lbl">Período</span><span class="val" style="font-size:14px;">${mesFiltro==="ALL"?rangoLabel("ALL"):capitalizar(mesFiltro)+" 2026"}</span></div>
+  `;
+
+  const tbody = document.getElementById("detalle-tbody");
+  if (!filas.length){
+    tbody.innerHTML = `<tr><td colspan="10" style="text-align:center;color:#64686f;padding:24px 0;">Sin facturas registradas con los filtros seleccionados</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = filas.map(f => {
+    const clases = [
+      f.autorizada ? "" : "row-no-autorizada",
+      f.recepcionada ? "" : "row-no-recepcionada"
+    ].filter(Boolean).join(" ");
+    const recepcionClase = f.recepcionada ? "recepcion-ok" : "recepcion-no";
+    return `
+    <tr class="${clases}">
+      <td>${f.ncv}</td>
+      <td>${f.fecha}</td>
+      <td><span class="tipo-badge ${f.tipo === "nulas" ? "tipo-nula" : "tipo-rebajo"}">${f.tipo === "nulas" ? "Nula" : "Rebajo"}</span></td>
+      <td>${f.cliente}</td>
+      <td>${f.comuna}</td>
+      <td>${f.motivo}</td>
+      <td>${f.producto}</td>
+      <td><span class="recepcion-badge ${recepcionClase}">${f.recepcion}</span></td>
+      <td>${f.autoriza}</td>
+      <td class="num total-col">${fmtMoney(f.monto)}</td>
+    </tr>`;
+  }).join("");
+}
+
+const FICHA_META = {
+  checklist:    { label:"Sin checklist",    color:"#f0a840" },
+  autorizacion: { label:"Sin autorización", color:"#f0555a" },
+  nulas:        { label:"$ nulas",          color:"#2fbf8f", money:true },
+  rebajes:      { label:"$ rebajes",        color:"#5b6bff", money:true },
+  premios:      { label:"Con premio",       color:"#c98fe0" }
+};
+
+function buildLineChart(canvasId, nombre, key){
+  const meta = FICHA_META[key];
+  const meses = mesesActivos(currentMes);
+  const dataset = DATA[key][nombre] || {};
+  const values = meses.map(m => dataset[m]);
+
+  const loadingEl = document.getElementById("loading-" + key);
+  if (loadingEl) loadingEl.classList.remove("hidden");
+
+  const ctx = document.getElementById(canvasId).getContext("2d");
+  if (charts[canvasId]) charts[canvasId].destroy();
+  charts[canvasId] = new Chart(ctx, {
+    type: meses.length === 1 ? "bar" : "line",
+    data: {
+      labels: meses.map(mesLabel),
+      datasets: [{
+        label: meta.label, data: values, borderColor: meta.color,
+        backgroundColor: meses.length===1 ? meta.color : meta.color+"22",
+        borderWidth:2, borderRadius:6, pointRadius:3.5, pointBackgroundColor: meta.color,
+        fill:true, tension:0.25, spanGaps:true
+      }]
+    },
+    options: {
+      responsive:true, maintainAspectRatio:false,
+      animation: {
+        onComplete: () => { if (loadingEl) loadingEl.classList.add("hidden"); }
+      },
+      plugins: {
+        legend:{ display:false },
+        tooltip:{ callbacks:{ label:(c)=> meta.money?fmtMoney(c.parsed.y):fmtNum(c.parsed.y) } },
+        datalabels: {
+          display:(c)=> c.dataset.data[c.dataIndex] !== null,
+          align: meses.length===1 ? "end" : "top", anchor:"end", offset:4,
+          color:"#c7cace", font:{ size:10, family:"Inter, sans-serif", weight:600 },
+          formatter:(v)=> meta.money?fmtMoneyShort(v):fmtNum(v)
+        }
+      },
+      scales: {
+        y:{ beginAtZero:true, grid:{ color:"#1c1f24" }, ticks:{ color:"#64686f", font:{ size:10.5 }, callback:(v)=> meta.money?fmtMoneyShort(v):v } },
+        x:{ grid:{ display:false }, ticks:{ color:"#64686f", font:{ size:10.5 } } }
+      }
+    }
+  });
+}
+
+function renderPremiosChips(nombre){
+  const meses = mesesActivos(currentMes);
+  const datos = DATA.premios[nombre] || {};
+  const row = document.getElementById("premios-row");
+  let html = "";
+  meses.forEach(m => {
+    const v = datos[m];
+    let cls = "chip", val = "—";
+    if (v){ val = v.label; cls += v.tipo === "supermercado" ? " super" : " won"; }
+    html += `<div class="${cls}"><span class="chip-mes">${mesLabel(m)}</span><span class="chip-val">${val}</span></div>`;
+  });
+  row.innerHTML = html;
+}
+
+function renderNoAutorizadasTable(nombre){
+  const tbody = document.getElementById("no-auth-tbody");
+  const tfoot = document.getElementById("no-auth-tfoot");
+  if (!tbody || !tfoot) return;
+
+  const meses = mesesActivos(currentMes);
+  const datosAutorizacion = DATA.autorizacion[nombre] || {};
+  const detalleChofer = (DATA.detalle || []).filter(f => f.chofer === nombre);
+
+  const filas = meses.map(m => ({
+    mes: m,
+    noAutorizadas: datosAutorizacion[m],
+    noRecepcionadas: detalleChofer.filter(f => f.mes === m && !f.recepcionada).length
+  }));
+
+  if (!filas.length){
+    tbody.innerHTML = '<tr><td colspan="3" class="no-auth-empty">Sin meses disponibles para el período seleccionado</td></tr>';
+    tfoot.innerHTML = "";
+    return;
+  }
+
+  tbody.innerHTML = filas.map(f => {
+    const noAuthHtml = f.noAutorizadas === null || f.noAutorizadas === undefined
+      ? '<span class="empty-cell">—</span>'
+      : f.noAutorizadas > 0
+        ? `<button type="button" class="metric-detail-btn no-auth-link" data-mes="${f.mes}" data-filtro="NO_AUTH" aria-label="Ver ${fmtNum(f.noAutorizadas)} casos no autorizados de ${capitalizar(f.mes)}">${fmtNum(f.noAutorizadas)}</button>`
+        : fmtNum(f.noAutorizadas);
+    const noRecepcionHtml = f.noRecepcionadas > 0
+      ? `<button type="button" class="metric-detail-btn no-reception-link" data-mes="${f.mes}" data-filtro="NO_RECEPCION" aria-label="Ver ${fmtNum(f.noRecepcionadas)} casos no recepcionados de ${capitalizar(f.mes)}">${fmtNum(f.noRecepcionadas)}</button>`
+      : fmtNum(f.noRecepcionadas);
+    return `
+    <tr>
+      <td>${capitalizar(f.mes)}</td>
+      <td class="num no-auth-total">${noAuthHtml}</td>
+      <td class="num no-reception-total">${noRecepcionHtml}</td>
+    </tr>`;
+  }).join("");
+
+  const totalNoAutorizadas = filas.reduce((acc,f) => acc + (f.noAutorizadas === null || f.noAutorizadas === undefined ? 0 : f.noAutorizadas), 0);
+  const totalNoRecepcionadas = filas.reduce((acc,f) => acc + f.noRecepcionadas, 0);
+  const hayDatosAutorizacion = filas.some(f => f.noAutorizadas !== null && f.noAutorizadas !== undefined);
+  const mesTotal = currentMes === "ALL" ? "ALL" : currentMes;
+  const totalAuthHtml = hayDatosAutorizacion && totalNoAutorizadas > 0
+    ? `<button type="button" class="metric-detail-btn no-auth-link total-link" data-mes="${mesTotal}" data-filtro="NO_AUTH" aria-label="Ver el total de casos no autorizados del período">${fmtNum(totalNoAutorizadas)}</button>`
+    : (hayDatosAutorizacion ? fmtNum(totalNoAutorizadas) : "—");
+  const totalRecepcionHtml = totalNoRecepcionadas > 0
+    ? `<button type="button" class="metric-detail-btn no-reception-link total-link" data-mes="${mesTotal}" data-filtro="NO_RECEPCION" aria-label="Ver el total de casos no recepcionados del período">${fmtNum(totalNoRecepcionadas)}</button>`
+    : fmtNum(totalNoRecepcionadas);
+  tfoot.innerHTML = `<tr>
+    <td>Total del período</td>
+    <td>${totalAuthHtml}</td>
+    <td>${totalRecepcionHtml}</td>
+  </tr>`;
+
+  [...tbody.querySelectorAll(".metric-detail-btn"), ...tfoot.querySelectorAll(".metric-detail-btn")].forEach(btn => {
+    btn.addEventListener("click", () => abrirDetalleDesdeResumen(nombre, btn.dataset.mes, btn.dataset.filtro));
+  });
+}
+
+function renderChoferCharts(nombre){
+  ["checklist"].forEach(key => buildLineChart("chart-"+key, nombre, key));
+}
+
+function renderKPIs(nombre){
+  const meses = mesesActivos(currentMes);
+  const nombres = Object.keys(DATA.checklist).filter(n => esActivo(n));
+  const row = document.getElementById("kpi-row");
+
+  let html = "";
+  COMPONENTES.forEach(comp => {
+    const total = totalComponente(comp.key, nombre, meses);
+    const val = total === null ? "—" : (comp.money ? fmtMoney(total) : fmtNum(total));
+
+    const todos = nombres
+      .map(n => ({ n, v: totalComponente(comp.key, n, meses) }))
+      .filter(r => r.v !== null && r.v > 0)
+      .sort((a,b) => b.v - a.v);
+    const sumaFlota = todos.reduce((acc,r)=>acc+r.v,0);
+
+    let footHtml = '<span style="color:#64686f;">Sin registros</span>';
+    if (!esActivo(nombre)){
+      footHtml = '<span style="color:#f0555a;">Chofer inactivo — fuera del ranking</span>';
+    } else if (total !== null && total > 0 && sumaFlota > 0){
+      const pct = ((total/sumaFlota)*100).toFixed(1);
+      const puesto = todos.findIndex(r => r.n === nombre) + 1;
+      footHtml = `<span style="color:${comp.color};">${pct}% del total</span><span class="kpi-foot-pos" style="color:${comp.color};">${puesto}° de ${todos.length}</span>`;
+    } else if (total === 0){
+      footHtml = '<span style="color:#64686f;">0% del total</span>';
+    }
+
+    let extraHtml = "";
+    if (comp.key === "premios" && total !== null && total > 0){
+      const mesesGanados = meses.filter(m => DATA.premios[nombre] && DATA.premios[nombre][m]);
+      const detalle = mesesGanados.map(m => {
+        const p = DATA.premios[nombre][m];
+        return capitalizar(m) + " (" + p.label + ")";
+      }).join(" · ");
+      extraHtml = `<div class="kpi-extra">${detalle}</div>`;
+    }
+
+    let detailBtnHtml = "";
+    if ((comp.key === "nulas" || comp.key === "rebajes") && total !== null && total > 0){
+      detailBtnHtml = `<button class="kpi-detail-btn" data-nombre="${nombre}" data-tipo="${comp.key}">Ver detalle de facturas</button>`;
+    }
+
+    html += `<div class="kpi-box">
+      <div class="kpi-label">${comp.label}</div>
+      <div class="kpi-value">${val}</div>
+      <div class="kpi-foot">${footHtml}</div>
+      ${extraHtml}
+      ${detailBtnHtml}
+    </div>`;
+  });
+  row.innerHTML = html;
+
+  row.querySelectorAll(".kpi-detail-btn").forEach(btn => {
+    btn.addEventListener("click", () => abrirDetalleFacturas(btn.dataset.nombre, btn.dataset.tipo));
+  });
+}
+
+function setupMonthOptions(){
+  const opts = MONTHS.map(m => `<option value="${m}">${capitalizar(m)}</option>`).join("");
+  document.getElementById("mes-global").insertAdjacentHTML("beforeend", opts);
+}
+
+function setupEvoFilters(){
+  const opts = MONTHS.map(m => `<option value="${m}">${capitalizar(m)}</option>`).join("");
+  document.querySelectorAll(".evo-mes-filter").forEach(sel => {
+    sel.insertAdjacentHTML("beforeend", opts);
+    sel.addEventListener("change", (e) => {
+      const compKey = sel.dataset.comp;
+      const val = e.target.value;
+      evoMesRango[compKey] = val === "ALL" ? MONTHS : [val];
+
+      const comp = COMPONENTES.find(c => c.key === compKey);
+      const meses = mesesActivos(currentMes);
+      const nombres = Object.keys(DATA.checklist).filter(n => esActivo(n)).sort();
+      const rowsDesc = nombres
+        .map(n => ({ n, v: totalComponente(comp.key, n, meses) }))
+        .filter(r => r.v !== null && r.v > 0)
+        .sort((a,b) => b.v - a.v);
+      const top4Nombres = rowsDesc.slice(0,4).map(r => r.n);
+
+      if (compKey === "premios"){
+        renderPremiosGrid(top4Nombres);
+      } else {
+        renderEvoChart(comp, top4Nombres);
+      }
+    });
+  });
+}
+
+function refreshAll(){
+  renderAllComponents();
+  const overlay = document.getElementById("modal-overlay");
+  if (overlay.classList.contains("open")){
+    const nombre = document.getElementById("modal-nombre").textContent;
+    renderKPIs(nombre);
+    renderChoferCharts(nombre);
+  }
+}
+
+async function init(){
+  const statusEl = document.getElementById("status");
+  try{
+    const [checklist, autorizacion, nulas, rebajes, premios, estado, detalle] = await Promise.all([
+      fetchDataset(SOURCES.checklist),
+      fetchDataset(SOURCES.autorizacion),
+      fetchDataset(SOURCES.nulas),
+      fetchDataset(SOURCES.rebajes),
+      fetchPremios(SOURCES.premios),
+      fetchEstado(SOURCES.estado),
+      fetchDetalle(SOURCES.detalle)
+    ]);
+    DATA = { checklist, autorizacion, nulas, rebajes, premios, estado, detalle };
+    MONTHS = mesesConDatos(checklist);
+
+    const nombres = Object.keys(checklist).sort();
+
+    const container = document.getElementById("componentes-container");
+    container.innerHTML = COMPONENTES.map(buildComponentSectionHTML).join("");
+
+    renderJumpNav();
+    setupMonthOptions();
+    setupEvoFilters();
+
+    document.getElementById("mes-global").addEventListener("change", (e) => {
+      currentMes = e.target.value;
+      refreshAll();
+    });
+
+    document.getElementById("modal-close").addEventListener("click", cerrarModal);
+    document.getElementById("modal-overlay").addEventListener("click", (e) => {
+      if (e.target.id === "modal-overlay") cerrarModal();
+    });
+    document.getElementById("modal-detalle-close").addEventListener("click", cerrarModalDetalle);
+    document.getElementById("modal-detalle-overlay").addEventListener("click", (e) => {
+      if (e.target.id === "modal-detalle-overlay") cerrarModalDetalle();
+    });
+    document.getElementById("detalle-mes-filter").insertAdjacentHTML("beforeend",
+      MONTHS.map(m => `<option value="${m}">${capitalizar(m)}</option>`).join(""));
+    document.getElementById("detalle-mes-filter").addEventListener("change", renderDetalleFacturas);
+    document.getElementById("detalle-auth-filter").addEventListener("change", renderDetalleFacturas);
+    document.getElementById("detalle-recepcion-filter").addEventListener("change", renderDetalleFacturas);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape"){ cerrarModalDetalle(); cerrarModal(); }
+    });
+
+    refreshAll();
+
+    statusEl.innerHTML = '<span class="status-dot"></span>Datos actualizados · ' + new Date().toLocaleString("es-CL");
+    document.getElementById("loading").style.display = "none";
+    document.getElementById("app").classList.add("ready");
+  } catch(err){
+    document.getElementById("loading").innerHTML =
+      '<p style="color:#f0555a;max-width:420px;text-align:center;">No se pudieron cargar los datos: ' + err.message + '. Verifica que los enlaces de Google Sheets sigan publicados como CSV.</p>';
+    console.error(err);
+  }
+}
+
+init();
+</script>
+</body>
+</html>
